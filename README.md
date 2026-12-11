@@ -2,6 +2,13 @@
 
 [![Go Reference](https://pkg.go.dev/badge/github.com/hsrcpay/go-sdk.svg)](https://pkg.go.dev/github.com/hsrcpay/go-sdk)
 [![CI](https://github.com/hsrcpay/go-sdk/actions/workflows/ci.yaml/badge.svg)](https://github.com/hsrcpay/go-sdk/actions/workflows/ci.yaml)
+[![Go Report Card](https://goreportcard.com/badge/github.com/hsrcpay/go-sdk)](https://goreportcard.com/report/github.com/hsrcpay/go-sdk)
+[![Release](https://img.shields.io/github/v/release/hsrcpay/go-sdk?include_prereleases&sort=semver)](https://github.com/hsrcpay/go-sdk/releases)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+**[API reference on pkg.go.dev](https://pkg.go.dev/github.com/hsrcpay/go-sdk)** ·
+[Examples](https://pkg.go.dev/github.com/hsrcpay/go-sdk#pkg-examples) ·
+[Changelog](CHANGELOG.md)
 
 The official Go SDK for [HSRCPay](https://hsrcpay.com), the payment orchestration platform: payments, checkout,
 subscriptions, invoices, entitlements and webhooks with typed requests and responses, built-in retries and
@@ -218,4 +225,4 @@ See [SUPPORT.md](SUPPORT.md). Report vulnerabilities privately as described in [
 
 ## License
 
-[HSRCPAY API Client License](LICENSE).
+[MIT](LICENSE), copyright Phine Up LLC.
