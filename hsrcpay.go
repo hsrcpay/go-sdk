@@ -6,7 +6,7 @@ import (
 )
 
 // Version is the SDK version, sent in the User-Agent header.
-const Version = "1.0.0-rc.1" // x-release-please-version
+const Version = "1.0.0-rc.2" // x-release-please-version
 
 // Ptr returns a pointer to v. Use it for optional request fields.
 func Ptr[T any](v T) *T { return &v }
