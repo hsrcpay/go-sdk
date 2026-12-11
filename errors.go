@@ -29,6 +29,8 @@ type APIError struct {
 	RetryAfter time.Duration
 }
 
+// Error returns the status, the message, the error code and the request id, for example
+// "hsrcpay: 409 Customer has active subscriptions (customer_has_active_subscriptions) [request req_1]".
 func (e *APIError) Error() string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "hsrcpay: %d %s", e.StatusCode, e.Message)
@@ -44,12 +46,15 @@ func (e *APIError) Error() string {
 // ConnectionError means the request never produced a usable HTTP response: DNS, socket, TLS or a body that is not
 // JSON. Unwrap it for the cause.
 type ConnectionError struct {
+	// Message says what failed, for example "request failed".
 	Message string
-	Err     error
+	// Err is the underlying error from net/http or encoding/json; nil when there is none.
+	Err error
 	// reachedServer is set when the API answered but the reply was unusable; such a call is not retried.
 	reachedServer bool
 }
 
+// Error returns the message and the cause.
 func (e *ConnectionError) Error() string {
 	if e.Err != nil {
 		return "hsrcpay: " + e.Message + ": " + e.Err.Error()
@@ -57,14 +62,17 @@ func (e *ConnectionError) Error() string {
 	return "hsrcpay: " + e.Message
 }
 
+// Unwrap returns the cause, so [errors.Is] and [errors.As] see it.
 func (e *ConnectionError) Unwrap() error { return e.Err }
 
 // TimeoutError means one attempt ran longer than its timeout. It is not returned when the caller's context ends:
 // that returns the context error.
 type TimeoutError struct {
+	// Timeout is the per-attempt limit that was exceeded.
 	Timeout time.Duration
 }
 
+// Error returns the timeout that was exceeded.
 func (e *TimeoutError) Error() string {
 	return fmt.Sprintf("hsrcpay: request timed out after %s", e.Timeout)
 }
@@ -72,17 +80,20 @@ func (e *TimeoutError) Error() string {
 // ValidationIssue is one problem found in the arguments.
 type ValidationIssue struct {
 	// Path is the dotted field path, for example "items.0.price_id". Empty for the arguments as a whole.
-	Path    string
+	Path string
+	// Message says what is wrong, for example "is required".
 	Message string
 }
 
 // ValidationError is returned before any request is sent when the arguments break the API contract.
 type ValidationError struct {
 	// Label names what was checked, for example "customers.create params".
-	Label  string
+	Label string
+	// Issues lists every problem found, in field order.
 	Issues []ValidationIssue
 }
 
+// Error lists every issue with its field path.
 func (e *ValidationError) Error() string {
 	parts := make([]string, 0, len(e.Issues))
 	for _, issue := range e.Issues {

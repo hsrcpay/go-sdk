@@ -1,17 +1,3 @@
-// Package hsrcpay is the official Go SDK for HSRCPay, the payment orchestration platform.
-//
-// Create a [Client] with a secret key on your server, or a [PublicClient] with a publishable key for the hosted
-// checkout steps. Every call takes a [context.Context] first, returns typed values, and fails with an error you can
-// inspect with [errors.As] (for example [*APIError]) or summarize with [Classify].
-//
-//	client, err := hsrcpay.NewClient(os.Getenv("HSRCPAY_API_KEY"))
-//	if err != nil {
-//		log.Fatal(err)
-//	}
-//	customer, err := client.Customers.Create(ctx, &hsrcpay.CustomerCreateParams{Name: "Ada Lovelace"})
-//
-// Amounts are integers in minor units (2500 is 25.00). Optional request fields are pointers: set them with [String],
-// [Int64], [Bool] or [Ptr]. A field that the API lets you clear with null is a [Nullable].
 package hsrcpay
 
 import (
