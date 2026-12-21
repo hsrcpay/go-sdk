@@ -25,6 +25,17 @@ func refundsValidateReason(v *validation, path string, reason RefundReason) {
 		string(RefundReasonRestock), string(RefundReasonFraud), string(RefundReasonOther))
 }
 
+// RefundTarget is where a refund sends the money.
+type RefundTarget string
+
+// Refund targets.
+const (
+	// RefundTargetOriginal: back to the card or method that paid, and to the wallet for its part.
+	RefundTargetOriginal RefundTarget = "original"
+	// RefundTargetWallet: the customer gets the money as wallet balance; nothing is asked from the provider.
+	RefundTargetWallet RefundTarget = "wallet"
+)
+
 // RefundStatus is the state of a refund. Unknown values from the API decode as they are.
 type RefundStatus string
 
@@ -46,12 +57,17 @@ type RefundDestination struct {
 	Memo *string `json:"memo,omitempty"`
 }
 
-// Refund is a refund of a charge. Amounts are integers in minor units.
+// Refund is a refund of a payment. Amounts are integers in minor units.
 type Refund struct {
 	// Object is always "refund".
-	Object   string       `json:"object"`
-	ID       string       `json:"id"`
-	ChargeID string       `json:"charge_id"`
+	Object string `json:"object"`
+	ID     string `json:"id"`
+	// ChargeID is the refunded charge; empty for the part of a payment a wallet paid.
+	ChargeID  string       `json:"charge_id"`
+	PaymentID *string      `json:"payment_id"`
+	Target    RefundTarget `json:"target"`
+	// WalletID is the wallet that got the money, or nil.
+	WalletID *string      `json:"wallet_id"`
 	Status   RefundStatus `json:"status"`
 	// Reason is one of the RefundReason constants.
 	Reason      RefundReason `json:"reason"`

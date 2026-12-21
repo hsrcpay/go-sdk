@@ -333,6 +333,37 @@ func (s *InvoicesService) MarkUncollectible(ctx context.Context, invoiceID strin
 	return call[Invoice](ctx, s.b, &request{method: http.MethodPost, segments: []string{"v1", "invoices", invoiceID, "mark-uncollectible"}}, opts)
 }
 
+// InvoicePayParams chooses how an open invoice is charged. Every field is optional.
+type InvoicePayParams struct {
+	// AccountID is sent as a query parameter. Leave it empty with an API key: the key's account is used.
+	AccountID *string `json:"-" query:"account_id"`
+	// WalletID is the wallet to pay from first; the subscription's own when nil. The saved payment method pays the
+	// rest.
+	WalletID *string `json:"wallet_id,omitempty"`
+}
+
+func (p *InvoicePayParams) validate(v *validation) { paymentsNonEmpty(v, "wallet_id", p.WalletID) }
+
+// InvoicePayment is the outcome of [InvoicesService.Pay].
+type InvoicePayment struct {
+	Invoice Invoice `json:"invoice"`
+	Charged bool    `json:"charged"`
+	// PaymentID is the payment that was made, when there is one.
+	PaymentID   *string `json:"payment_id"`
+	FailureCode *string `json:"failure_code"`
+}
+
+// Pay charges an open invoice now. params may be nil.
+func (s *InvoicesService) Pay(ctx context.Context, invoiceID string, params *InvoicePayParams, opts ...RequestOption) (*InvoicePayment, error) {
+	if params == nil {
+		params = &InvoicePayParams{}
+	}
+	return call[InvoicePayment](ctx, s.b, &request{
+		method: http.MethodPost, segments: []string{"v1", "invoices", invoiceID, "pay"},
+		query: params, body: params, params: params, label: "invoices.pay params",
+	}, opts)
+}
+
 // Void voids a draft, open or uncollectible invoice.
 func (s *InvoicesService) Void(ctx context.Context, invoiceID string, opts ...RequestOption) (*Invoice, error) {
 	return call[Invoice](ctx, s.b, &request{method: http.MethodPost, segments: []string{"v1", "invoices", invoiceID, "void"}}, opts)

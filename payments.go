@@ -209,6 +209,16 @@ type PaymentNextAction struct {
 	Memo *string `json:"memo"`
 }
 
+// PaymentPurpose says what a payment is for.
+type PaymentPurpose string
+
+// Payment purposes.
+const (
+	PaymentPurposePayment PaymentPurpose = "payment"
+	// PaymentPurposeWalletTopUp adds the payment's amount to WalletID once it is paid.
+	PaymentPurposeWalletTopUp PaymentPurpose = "wallet_top_up"
+)
+
 // Payment is a payment. Amounts are integers in minor units.
 type Payment struct {
 	// Object is always "payment".
@@ -232,6 +242,13 @@ type Payment struct {
 	NextAction *PaymentNextAction `json:"next_action"`
 	// RoutingOrigin is the origin of the last confirm's routing plan, when set.
 	RoutingOrigin *RoutingOrigin `json:"routing_origin"`
+	// RefundedAmount is the sum of completed refunds.
+	RefundedAmount int64          `json:"refunded_amount"`
+	Purpose        PaymentPurpose `json:"purpose"`
+	// WalletID is the wallet that pays a part of this payment, or the wallet a top-up credits.
+	WalletID *string `json:"wallet_id"`
+	// WalletAmount is the part paid from the wallet; the rest is charged to the payment method. 0 for a top-up.
+	WalletAmount int64 `json:"wallet_amount"`
 	// Charges is present with IncludeCharges.
 	Charges []Charge `json:"charges"`
 	// LatestAttempt is the outcome of the active charge; present when charges are expanded.
@@ -356,6 +373,8 @@ type PaymentCreateParams struct {
 	PriceID *string `json:"price_id,omitempty"`
 	// Preferences sets capture, card authentication, method kinds, reuse, channel and pinned configs.
 	Preferences *PaymentPreferencesParams `json:"preferences,omitempty"`
+	// TopUpWalletID makes the payment fill this wallet: its amount is credited once the payment succeeds.
+	TopUpWalletID *string `json:"top_up_wallet_id,omitempty"`
 	// Installments is 1 to 64 and needs automatic capture.
 	Installments *int     `json:"installments,omitempty"`
 	Metadata     Metadata `json:"metadata,omitempty"`
@@ -371,6 +390,7 @@ func (p *PaymentCreateParams) validate(v *validation) {
 	paymentsNonEmpty(v, "customer_id", p.CustomerID)
 	paymentsNonEmpty(v, "product_id", p.ProductID)
 	paymentsNonEmpty(v, "price_id", p.PriceID)
+	paymentsNonEmpty(v, "top_up_wallet_id", p.TopUpWalletID)
 	if p.Preferences != nil {
 		p.Preferences.validate(v, "preferences")
 	}
@@ -695,7 +715,15 @@ func (p *PaymentConfirmParams) validate(v *validation) {
 
 // PaymentRefundParams refunds a payment. Every field is optional.
 type PaymentRefundParams struct {
-	Reason *RefundReason `json:"reason,omitempty"`
+	// Amount in minor units. Everything not refunded yet when nil. Repeat the call to refund in parts, where the
+	// provider takes partial refunds.
+	Amount *int64 `json:"amount,omitempty"`
+	// RefundTo is RefundTargetOriginal by default.
+	RefundTo *RefundTarget `json:"refund_to,omitempty"`
+	// WalletID is the wallet that gets the money, with RefundTargetWallet only. Defaults to the wallet that paid part
+	// of the payment.
+	WalletID *string       `json:"wallet_id,omitempty"`
+	Reason   *RefundReason `json:"reason,omitempty"`
 	// ReasonOther is free text, with the reason `OTHER`.
 	ReasonOther *string  `json:"reason_other,omitempty"`
 	Metadata    Metadata `json:"metadata,omitempty"`
@@ -707,6 +735,12 @@ type PaymentRefundParams struct {
 }
 
 func (p *PaymentRefundParams) validate(v *validation) {
+	v.positive("amount", p.Amount)
+	if p.RefundTo != nil {
+		v.required("refund_to", string(*p.RefundTo))
+		v.oneOf("refund_to", string(*p.RefundTo), string(RefundTargetOriginal), string(RefundTargetWallet))
+	}
+	paymentsNonEmpty(v, "wallet_id", p.WalletID)
 	if p.Reason != nil {
 		refundsValidateReason(v, "reason", *p.Reason)
 	}
@@ -714,6 +748,20 @@ func (p *PaymentRefundParams) validate(v *validation) {
 		v.required("destination.address", p.Destination.Address)
 		v.required("destination.network", p.Destination.Network)
 	}
+}
+
+// PaymentApplyWalletParams pays a payment from a wallet of the same account and currency.
+type PaymentApplyWalletParams struct {
+	WalletID string `json:"wallet_id"`
+	// Amount the wallet pays, in minor units. As much as the wallet has, up to the payment amount, when nil.
+	Amount *int64 `json:"amount,omitempty"`
+	// Confirm pays the whole payment with the wallet now. Refused when the wallet does not cover it.
+	Confirm *bool `json:"confirm,omitempty"`
+}
+
+func (p *PaymentApplyWalletParams) validate(v *validation) {
+	v.required("wallet_id", p.WalletID)
+	v.positive("amount", p.Amount)
 }
 
 // PaymentTimelineParams selects a page of a payment timeline.
@@ -792,7 +840,7 @@ func (s *PaymentsService) Cancel(ctx context.Context, paymentID string, opts ...
 	return call[Payment](ctx, s.b, &request{method: http.MethodPost, segments: []string{"v1", "payments", paymentID, "cancel"}}, opts)
 }
 
-// Refund refunds a succeeded payment in full. On a crypto payment in `REQUIRES_REVIEW` it returns everything
+// Refund refunds all of a succeeded payment, or params.Amount of it. On a crypto payment in `REQUIRES_REVIEW` it returns everything
 // received and cancels the payment; crypto refunds take a Destination. params may be nil.
 func (s *PaymentsService) Refund(ctx context.Context, paymentID string, params *PaymentRefundParams, opts ...RequestOption) (*Payment, error) {
 	if params == nil {
@@ -802,6 +850,23 @@ func (s *PaymentsService) Refund(ctx context.Context, paymentID string, params *
 		method: http.MethodPost, segments: []string{"v1", "payments", paymentID, "refund"},
 		body: params, params: params, label: "payments.refund params",
 	}, opts)
+}
+
+// ApplyWallet holds an amount of a wallet for the payment; the rest is charged to a payment method on Confirm.
+func (s *PaymentsService) ApplyWallet(ctx context.Context, paymentID string, params *PaymentApplyWalletParams, opts ...RequestOption) (*Payment, error) {
+	if params == nil {
+		params = &PaymentApplyWalletParams{}
+	}
+	return call[Payment](ctx, s.b, &request{
+		method: http.MethodPost, segments: []string{"v1", "payments", paymentID, "wallet"},
+		body: params, params: params, label: "payments.applyWallet params",
+	}, opts)
+}
+
+// RemoveWallet frees the held amount; the whole payment is left to charge. No change when the payment has no wallet
+// part.
+func (s *PaymentsService) RemoveWallet(ctx context.Context, paymentID string, opts ...RequestOption) (*Payment, error) {
+	return call[Payment](ctx, s.b, &request{method: http.MethodDelete, segments: []string{"v1", "payments", paymentID, "wallet"}}, opts)
 }
 
 // Accept accepts the received funds of a crypto payment in `REQUIRES_REVIEW` (underpaid or overpaid outside the

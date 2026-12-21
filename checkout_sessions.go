@@ -160,6 +160,18 @@ type CheckoutSessionPayment struct {
 	ID         string                     `json:"id"`
 	Status     PaymentStatus              `json:"status"`
 	NextAction *CheckoutPaymentNextAction `json:"next_action"`
+	WalletID   *string                    `json:"wallet_id"`
+	// WalletAmount is what the customer's wallet pays, in minor units; the rest is charged to a payment method.
+	WalletAmount int64 `json:"wallet_amount"`
+}
+
+// CheckoutSessionWallet is an attached wallet that can pay something now.
+type CheckoutSessionWallet struct {
+	ID       string   `json:"id"`
+	Name     *string  `json:"name"`
+	Currency Currency `json:"currency"`
+	// Available is what a payment can take from the wallet now, in minor units.
+	Available int64 `json:"available"`
 }
 
 // CheckoutSessionLineItem is one line of a checkout session. Amounts are minor units.
@@ -227,6 +239,13 @@ type CheckoutSession struct {
 	CreatedAt          time.Time      `json:"created_at"`
 	UpdatedAt          time.Time      `json:"updated_at"`
 	Metadata           Metadata       `json:"metadata"`
+	// WalletIDs are the wallets the payer may pay with, attached by your server at Create.
+	WalletIDs []string `json:"wallet_ids"`
+	// TopUpWalletID is the wallet this session fills once it is paid; nil for a normal sale.
+	TopUpWalletID *string `json:"top_up_wallet_id"`
+	// Wallets is set on hosted checkout reads only: the attached wallets that can pay something now. Absent when they
+	// could not be read.
+	Wallets []CheckoutSessionWallet `json:"wallets"`
 	// LineItems is present only where the API loads the lines.
 	LineItems   []CheckoutSessionLineItem `json:"line_items"`
 	SandboxMode *bool                     `json:"sandbox_mode"`
@@ -275,6 +294,11 @@ type CheckoutSessionCreateParams struct {
 	CancelURL  *string                        `json:"cancel_url,omitempty"`
 	ReturnURL  *string                        `json:"return_url,omitempty"`
 	Metadata   Metadata                       `json:"metadata,omitempty"`
+	// WalletIDs are 1 to 5 wallets the payer may pay with, in the session currency. Attach only wallets of the
+	// customer you signed in: whoever opens the session can spend them.
+	WalletIDs []string `json:"wallet_ids,omitempty"`
+	// TopUpWalletID fills this wallet with Amount once the session is paid. Not with LineItems or WalletIDs.
+	TopUpWalletID *string `json:"top_up_wallet_id,omitempty"`
 	// ExpiresAt is sent as an ISO-8601 UTC timestamp.
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
 }
@@ -311,6 +335,18 @@ func (p *CheckoutSessionCreateParams) validate(v *validation) {
 	checkoutValidateURL(v, "success_url", p.SuccessURL)
 	checkoutValidateURL(v, "cancel_url", p.CancelURL)
 	checkoutValidateURL(v, "return_url", p.ReturnURL)
+	if len(p.WalletIDs) > 5 {
+		v.add("wallet_ids", "must contain at most 5 wallets")
+	}
+	for i, id := range p.WalletIDs {
+		v.required(indexPath("wallet_ids", i, ""), id)
+	}
+	if p.TopUpWalletID != nil {
+		v.required("top_up_wallet_id", *p.TopUpWalletID)
+		if p.LineItems != nil || len(p.WalletIDs) > 0 {
+			v.add("top_up_wallet_id", "cannot be combined with line_items or wallet_ids")
+		}
+	}
 }
 
 // CheckoutSessionListParams selects a page of checkout sessions.
@@ -353,6 +389,18 @@ type CheckoutAmountUpdateParams struct {
 
 func (p *CheckoutAmountUpdateParams) validate(v *validation) {
 	v.positive("amount", &p.Amount)
+}
+
+// CheckoutUseWalletParams puts one of the session's wallets on its payment.
+type CheckoutUseWalletParams struct {
+	// WalletID is one of the session's Wallets. Nil takes the wallet off the payment.
+	WalletID *string `json:"wallet_id"`
+	// Confirm pays now with the wallet alone. Refused when the wallet does not cover the payment.
+	Confirm *bool `json:"confirm,omitempty"`
+}
+
+func (p *CheckoutUseWalletParams) validate(v *validation) {
+	paymentsNonEmpty(v, "wallet_id", p.WalletID)
 }
 
 // CheckoutPayer is the payer snapshot stored by Prepare.
@@ -479,6 +527,17 @@ func (s *PublicCheckoutSessionsService) UpdateAmount(ctx context.Context, token 
 	return call[CheckoutSession](ctx, s.b, &request{
 		method: http.MethodPatch, segments: []string{"v1", "checkout-sessions", "token", token, "amount"},
 		body: params, params: params, label: "checkoutSessions.updateAmount params",
+	}, opts)
+}
+
+// UseWallet pays the session's payment, or a part of it, with an attached wallet. Call it after Prepare.
+func (s *PublicCheckoutSessionsService) UseWallet(ctx context.Context, token string, params *CheckoutUseWalletParams, opts ...RequestOption) (*CheckoutSession, error) {
+	if params == nil {
+		params = &CheckoutUseWalletParams{}
+	}
+	return call[CheckoutSession](ctx, s.b, &request{
+		method: http.MethodPost, segments: []string{"v1", "checkout-sessions", "token", token, "wallet"},
+		body: params, params: params, label: "checkoutSessions.useWallet params",
 	}, opts)
 }
 

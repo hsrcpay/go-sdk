@@ -168,10 +168,12 @@ type SubscriptionDunningState struct {
 
 // Subscription is a recurring billing agreement with a customer.
 type Subscription struct {
-	ID                     string                     `json:"id"`
-	AccountID              string                     `json:"account_id"`
-	CustomerID             string                     `json:"customer_id"`
-	PaymentMethodID        *string                    `json:"payment_method_id"`
+	ID              string  `json:"id"`
+	AccountID       string  `json:"account_id"`
+	CustomerID      string  `json:"customer_id"`
+	PaymentMethodID *string `json:"payment_method_id"`
+	// WalletID is the wallet invoices are paid from first.
+	WalletID               *string                    `json:"wallet_id"`
 	Currency               Currency                   `json:"currency"`
 	Status                 SubscriptionStatus         `json:"status"`
 	StartDate              time.Time                  `json:"start_date"`
@@ -245,10 +247,12 @@ type SubscriptionItemParams struct {
 // billing_cycle_anchor is not offered: the API types it as a date object, which a JSON body cannot carry.
 type SubscriptionCreateParams struct {
 	// AccountID is sent as a query parameter. Leave it empty with an API key: the key's account is used.
-	AccountID       *string  `json:"-" query:"account_id"`
-	CustomerID      string   `json:"customer_id"`
-	PaymentMethodID *string  `json:"payment_method_id,omitempty"`
-	Currency        Currency `json:"currency"`
+	AccountID       *string `json:"-" query:"account_id"`
+	CustomerID      string  `json:"customer_id"`
+	PaymentMethodID *string `json:"payment_method_id,omitempty"`
+	// WalletID is the wallet invoices are paid from first; the payment method pays the rest.
+	WalletID *string  `json:"wallet_id,omitempty"`
+	Currency Currency `json:"currency"`
 	// Items are 1 to 20 recurring items sharing one billing cadence.
 	Items    []SubscriptionItemParams `json:"items"`
 	Metadata Metadata                 `json:"metadata,omitempty"`
@@ -275,6 +279,7 @@ func (p *SubscriptionCreateParams) validate(v *validation) {
 	if p.PaymentMethodID != nil {
 		v.required("payment_method_id", *p.PaymentMethodID)
 	}
+	paymentsNonEmpty(v, "wallet_id", p.WalletID)
 	if p.TrialPeriodDays != nil && (*p.TrialPeriodDays < 1 || *p.TrialPeriodDays > 730) {
 		v.add("trial_period_days", "must be between 1 and 730")
 	}
@@ -306,7 +311,9 @@ func (p *SubscriptionListParams) validate(v *validation) {
 // sends them as the `subscription` object the API reads.
 type SubscriptionUpdateParams struct {
 	// PaymentMethodID changed while in dunning schedules an immediate retry with the new method. Null removes it.
-	PaymentMethodID    Nullable[string]                    `json:"payment_method_id,omitzero"`
+	PaymentMethodID Nullable[string] `json:"payment_method_id,omitzero"`
+	// WalletID is the wallet invoices are paid from first. Null removes it.
+	WalletID           Nullable[string]                    `json:"wallet_id,omitzero"`
 	Metadata           Metadata                            `json:"metadata,omitempty"`
 	CollectionBehavior Nullable[InvoiceCollectionBehavior] `json:"collection_behavior,omitzero"`
 	DaysUntilDue       Nullable[int]                       `json:"days_until_due,omitzero"`
@@ -315,6 +322,9 @@ type SubscriptionUpdateParams struct {
 func (p *SubscriptionUpdateParams) validate(v *validation) {
 	if id, ok := p.PaymentMethodID.Get(); ok {
 		v.required("payment_method_id", id)
+	}
+	if id, ok := p.WalletID.Get(); ok {
+		v.required("wallet_id", id)
 	}
 	if behavior, ok := p.CollectionBehavior.Get(); ok {
 		subscriptionValidateCollection(v, "collection_behavior", behavior)

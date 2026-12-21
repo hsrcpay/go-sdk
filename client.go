@@ -34,6 +34,8 @@ type Client struct {
 	PaymentProviderConfigs *PaymentProviderConfigsService
 	// Customers and catalog
 	Customers        *CustomersService
+	Wallets          *WalletsService
+	WalletGiftCodes  *WalletGiftCodesService
 	Products         *ProductsService
 	Prices           *PricesService
 	CheckoutSessions *CheckoutSessionsService
@@ -55,7 +57,7 @@ type Client struct {
 
 // PublicClient calls the API with a publishable key (pk_live_... or pk_test_...). The API limits such a key to the
 // hosted checkout flow, so this client exposes exactly that: read a checkout session by its token, set the
-// customer-entered amount, prepare the payment, then read or confirm it. Everything else needs a secret key on
+// customer-entered amount, pick a wallet, prepare the payment, then read or confirm it. Everything else needs a secret key on
 // your server.
 type PublicClient struct {
 	CheckoutSessions *PublicCheckoutSessionsService
@@ -133,6 +135,8 @@ func NewClient(apiKey string, opts ...Option) (*Client, error) {
 		PaymentProviders:       newPaymentProvidersService(b),
 		PaymentProviderConfigs: newPaymentProviderConfigsService(b),
 		Customers:              newCustomersService(b),
+		Wallets:                newWalletsService(b),
+		WalletGiftCodes:        newWalletGiftCodesService(b),
 		Products:               newProductsService(b),
 		Prices:                 newPricesService(b),
 		CheckoutSessions:       newCheckoutSessionsService(b),

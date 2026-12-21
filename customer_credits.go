@@ -28,6 +28,9 @@ const (
 	CustomerCreditReasonProrationCancellation CustomerCreditReason = "PRORATION_CANCELLATION"
 	CustomerCreditReasonManual                CustomerCreditReason = "MANUAL"
 	CustomerCreditReasonInvoiceApply          CustomerCreditReason = "INVOICE_APPLY"
+	// CustomerCreditReasonWalletTransfer: credit moved into a wallet with [WalletsService.TransferCredits]. Only the
+	// platform writes it.
+	CustomerCreditReasonWalletTransfer CustomerCreditReason = "WALLET_TRANSFER"
 )
 
 // CustomerCreditBalance is the credit a customer holds in one currency.

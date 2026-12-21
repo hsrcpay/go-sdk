@@ -89,6 +89,7 @@ client, err := hsrcpay.NewClient("sk_test_...",
 | Payments | `Payments`, `Charges`, `Refunds`, `Transactions`, `Disputes` |
 | Routing | `RoutingPlans`, `RoutingPolicy` (`.Versions`), `PaymentProviders`, `PaymentProviderConfigs` (`.FeeRules`) |
 | Customers | `Customers` (`.Addresses`, `.Credits`, `.Entitlements` with `.Grants` and `.CreditLedger`), `PaymentMethods` |
+| Wallets | `Wallets` (`.Transactions`, `.Grants`, `.Holds`, `.AutoTopUp`), `WalletGiftCodes` |
 | Catalog | `Products` (`.Prices`, `.Features`), `Prices`, `Features`, `Entitlements` |
 | Checkout | `CheckoutSessions`, `PaymentLinks` |
 | Billing | `Subscriptions` (`.Changes`), `Invoices` (`.Lines`), `BillingSettings`, `Meters`, `MeterEvents` |
