@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0-rc.3](https://github.com/hsrcpay/go-sdk/compare/v1.0.0-rc.2...v1.0.0-rc.3) (2026-12-22)
+
+
+### ⚠ BREAKING CHANGES
+
+* names and signatures change. UPGRADING.md lists each one.
+
+### Features
+
+* generate the SDK from the OpenAPI document with sdkgen ([#6](https://github.com/hsrcpay/go-sdk/issues/6)) ([b923582](https://github.com/hsrcpay/go-sdk/commit/b923582784c95d127f763f099051675b50b6048f))
+
 ## [1.0.0-rc.2](https://github.com/hsrcpay/go-sdk/compare/v1.0.0-rc.1...v1.0.0-rc.2) (2026-12-11)
 
 
