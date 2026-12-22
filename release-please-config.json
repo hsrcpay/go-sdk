@@ -9,7 +9,7 @@
       "prerelease": true,
       "versioning": "prerelease",
       "changelog-path": "CHANGELOG.md",
-      "extra-files": ["hsrcpay.go"],
+      "extra-files": ["types.go"],
       "changelog-sections": [
         { "type": "feat", "section": "Features" },
         { "type": "fix", "section": "Bug Fixes" },

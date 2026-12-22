@@ -127,7 +127,7 @@ func (f *fakeAPI) route(w http.ResponseWriter, r *http.Request) {
 	case r.Method == http.MethodGet && len(parts) == 3 && parts[1] == "payments":
 		f.get(w, parts[2])
 	case r.Method == http.MethodPost && len(parts) == 4 && parts[1] == "payments" && parts[3] == "refund":
-		f.refund(w, parts[2])
+		f.refund(w, parts[2], body)
 	default:
 		fail(w, 404, "Route not found: "+route, "")
 	}
@@ -182,7 +182,13 @@ func (f *fakeAPI) createPrice(w http.ResponseWriter, productID string, body map[
 		fail(w, 404, "Product not found", "")
 		return
 	}
-	amount, _ := body["amount"].(float64)
+	var amount float64
+	var currency any
+	if currencies, _ := body["currencies"].([]any); len(currencies) > 0 {
+		first, _ := currencies[0].(map[string]any)
+		amount, _ = first["amount"].(float64)
+		currency = first["currency"]
+	}
 	if amount <= 0 {
 		fail(w, 400, "amount must be positive", "")
 		return
@@ -191,7 +197,7 @@ func (f *fakeAPI) createPrice(w http.ResponseWriter, productID string, body map[
 	price := map[string]any{
 		"object": "price", "id": id, "product_id": productID, "lookup_key": id, "name": "Default",
 		"status": "active", "active": true, "type": body["type"], "interval": body["interval"], "interval_count": 1,
-		"amount": amount, "currency": body["currency"], "tax_behavior": "unspecified", "billing_scheme": "per_unit",
+		"amount": amount, "currency": currency, "tax_behavior": "unspecified", "billing_scheme": "per_unit",
 		"usage_type": "licensed", "tiers": []any{}, "metadata": map[string]any{},
 		"created_at": fakeNow, "updated_at": fakeNow,
 	}
@@ -283,7 +289,7 @@ func (f *fakeAPI) prepare(w http.ResponseWriter, token string, body map[string]a
 		f.objects[paymentID] = map[string]any{
 			"object": "payment", "id": paymentID, "account_id": "acc_fake", "customer_id": session["customer_id"],
 			"amount": session["final_amount"], "currency": session["currency"], "status": "REQUIRES_PAYMENT_METHOD",
-			"metadata": map[string]any{}, "checkout_session_id": id, "installments": nil,
+			"metadata": map[string]any{}, "checkout_session_id": id, "refunded_amount": 0, "installments": nil,
 			"preferences": map[string]any{"capture": "automatic", "card": map[string]any{"authentication": "automatic"}},
 			"next_action": nil, "charges": []any{}, "created_at": fakeNow, "updated_at": fakeNow,
 		}
@@ -338,7 +344,7 @@ func (f *fakeAPI) confirm(w http.ResponseWriter, r *http.Request, paymentID stri
 	ok(w, map[string]any{"payment": payment, "confirmResult": map[string]any{"ok": true, "results": []any{}}})
 }
 
-func (f *fakeAPI) refund(w http.ResponseWriter, paymentID string) {
+func (f *fakeAPI) refund(w http.ResponseWriter, paymentID string, body map[string]any) {
 	payment, found := f.objects[paymentID]
 	if !found {
 		fail(w, 404, "Payment not found", "")
@@ -348,7 +354,20 @@ func (f *fakeAPI) refund(w http.ResponseWriter, paymentID string) {
 		fail(w, 409, "Only a succeeded payment can be refunded", "payment_not_refundable")
 		return
 	}
-	payment["status"] = "REFUNDED"
+	total, _ := payment["amount"].(float64)
+	done, _ := payment["refunded_amount"].(float64)
+	amount, given := body["amount"].(float64)
+	if !given {
+		amount = total - done
+	}
+	if amount > total-done {
+		fail(w, 409, "The refund is larger than what is left", "refund_amount_too_large")
+		return
+	}
+	payment["refunded_amount"] = done + amount
+	if done+amount == total {
+		payment["status"] = "REFUNDED"
+	}
 	f.deliver("payment.refunded", payment)
 	ok(w, payment)
 }

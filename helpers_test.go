@@ -15,9 +15,11 @@ import (
 type recordedCall struct {
 	Method string
 	// Path is the escaped path, for example "/v1/customers/cus_1".
-	Path   string
-	Query  map[string]string
-	Header http.Header
+	Path  string
+	Query map[string]string
+	// AllQuery holds every value of each query name.
+	AllQuery map[string][]string
+	Header   http.Header
 	// Body is the raw JSON body, nil when none was sent.
 	Body []byte
 }
@@ -96,7 +98,7 @@ func (m *mockServer) handle(w http.ResponseWriter, r *http.Request) {
 	}
 	m.mu.Lock()
 	index := len(m.calls)
-	m.calls = append(m.calls, recordedCall{Method: r.Method, Path: r.URL.EscapedPath(), Query: query, Header: r.Header.Clone(), Body: body})
+	m.calls = append(m.calls, recordedCall{Method: r.Method, Path: r.URL.EscapedPath(), Query: query, AllQuery: r.URL.Query(), Header: r.Header.Clone(), Body: body})
 	if len(m.replies) == 0 {
 		m.mu.Unlock()
 		m.t.Errorf("mock server: no reply configured for %s %s", r.Method, r.URL.Path)
@@ -144,36 +146,21 @@ func (m *mockServer) Last() recordedCall {
 	return calls[len(calls)-1]
 }
 
-// sleeps records the waits of the retry loop instead of sleeping.
-type sleeps struct {
-	mu   sync.Mutex
-	list []time.Duration
-}
-
-func (s *sleeps) sleep(ctx context.Context, d time.Duration) error {
-	s.mu.Lock()
-	s.list = append(s.list, d)
-	s.mu.Unlock()
-	return ctx.Err()
-}
-
-// newTestClient returns a secret-key client pointed at m with a deterministic retry clock.
-func newTestClient(t *testing.T, m *mockServer, opts ...Option) (*Client, *sleeps) {
+// newTestClient returns a secret-key client pointed at m that barely waits between attempts.
+func newTestClient(t *testing.T, m *mockServer, opts ...Option) *Client {
 	t.Helper()
-	slept := &sleeps{}
-	all := append([]Option{WithBaseURL(m.server.URL), withRetryClock(func() float64 { return 0 }, slept.sleep)}, opts...)
+	all := append([]Option{WithBaseURL(m.server.URL), WithRetryDelay(time.Millisecond)}, opts...)
 	client, err := NewClient("sk_test_123", all...)
 	if err != nil {
 		t.Fatalf("NewClient: %v", err)
 	}
-	return client, slept
+	return client
 }
 
 // newTestPublicClient returns a publishable-key client pointed at m.
 func newTestPublicClient(t *testing.T, m *mockServer, opts ...Option) *PublicClient {
 	t.Helper()
-	slept := &sleeps{}
-	all := append([]Option{WithBaseURL(m.server.URL), withRetryClock(func() float64 { return 0 }, slept.sleep)}, opts...)
+	all := append([]Option{WithBaseURL(m.server.URL), WithRetryDelay(time.Millisecond)}, opts...)
 	client, err := NewPublicClient("pk_test_123", all...)
 	if err != nil {
 		t.Fatalf("NewPublicClient: %v", err)

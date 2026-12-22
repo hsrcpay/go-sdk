@@ -9,7 +9,7 @@ tag is the release, and the Go module proxy serves it from there.
 1. Merge pull requests into `main` with a conventional-commit title (squash merge uses the PR title as the commit):
    `feat:`, `fix:`, `perf:`, `docs:`, `chore:`, `test:`, `refactor:`.
 2. Every push to `main` runs CI. The release workflow then opens or updates one **release pull request** that sets
-   the next version in `hsrcpay.go` (`Version`, sent in the User-Agent) and adds the `CHANGELOG.md` entry.
+   the next version in `types.go` (`Version`, sent in the User-Agent) and adds the `CHANGELOG.md` entry.
 3. Merge the release pull request when you want to ship. That creates the tag and the GitHub release. The same
    workflow tests the tagged code and asks `proxy.golang.org` to fetch it, so `go get` and pkg.go.dev see it.
 
