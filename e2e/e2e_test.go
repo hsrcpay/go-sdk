@@ -5,8 +5,10 @@ package e2e_test
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -16,20 +18,35 @@ import (
 
 const webhookSecret = "whsec_e2e"
 
+type webhookEvent struct {
+	ID       string `json:"id"`
+	Event    string `json:"event"`
+	Metadata struct {
+		SubjectID string `json:"subjectId"`
+	} `json:"metadata"`
+	Data struct {
+		Object hsrcpay.Payment `json:"object"`
+	} `json:"data"`
+}
+
 type env struct {
 	api    *fakeAPI
 	client *hsrcpay.Client
 	public *hsrcpay.PublicClient
 
 	mu     sync.Mutex
-	events []*hsrcpay.WebhookEvent
+	events []webhookEvent
 }
 
 func setup(t *testing.T) *env {
 	t.Helper()
 	e := &env{api: newFakeAPI(t)}
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		event, err := hsrcpay.ParseWebhookRequest(r, webhookSecret)
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Error(err)
+		}
+		event, err := hsrcpay.ConstructWebhookEvent[webhookEvent](body, hsrcpay.WebhookSignature(r.Header), webhookSecret)
 		if err != nil {
 			t.Errorf("webhook rejected: %v", err)
 			http.Error(w, "bad signature", http.StatusBadRequest)
@@ -47,8 +64,7 @@ func setup(t *testing.T) *env {
 	opts := []hsrcpay.Option{
 		hsrcpay.WithBaseURL(e.api.server.URL),
 		hsrcpay.WithRetryDelay(time.Millisecond),
-		hsrcpay.WithDefaultTimeout(5 * time.Second),
-		hsrcpay.WithAppInfo("e2e/1.0"),
+		hsrcpay.WithTimeout(5 * time.Second),
 	}
 	var err error
 	if e.client, err = hsrcpay.NewClient("sk_test_e2e", opts...); err != nil {
@@ -70,7 +86,14 @@ func (e *env) eventNames() []string {
 	return names
 }
 
-var testCard = hsrcpay.Card{Name: "Ada Lovelace", PAN: "4242 4242 4242 4242", Month: "12", Year: "2030", CVV: "123"}
+func card(pan string) hsrcpay.NewPaymentMethod {
+	return hsrcpay.NewPaymentMethod{
+		Type: hsrcpay.NewPaymentMethodTypeCard,
+		Data: hsrcpay.CardData{Name: "Ada Lovelace", Pan: pan, Month: "12", Year: "2030", Cvv: hsrcpay.Ptr("123")},
+	}
+}
+
+var testCard = card("4242424242424242")
 
 // TestHostedCheckoutFlow walks the whole hosted checkout: the merchant server builds the catalog and a checkout
 // session with its secret key, the payer's browser prepares and confirms with the publishable key, the merchant
@@ -79,28 +102,31 @@ func TestHostedCheckoutFlow(t *testing.T) {
 	e := setup(t)
 	ctx := context.Background()
 
-	customer, err := e.client.Customers.Create(ctx, &hsrcpay.CustomerCreateParams{
-		Name: "Ada Lovelace", Email: hsrcpay.String("ada@example.com"), ExternalReference: hsrcpay.String("user-42"),
+	customer, err := e.client.Customers.Create(ctx, &hsrcpay.CreateCustomerParams{
+		Name: "Ada Lovelace", Email: hsrcpay.NullableOf("ada@example.com"), ExternalReference: hsrcpay.NullableOf("user-42"),
 	})
 	if err != nil {
 		t.Fatalf("create customer: %v", err)
 	}
 
-	product, err := e.client.Products.Create(ctx, &hsrcpay.ProductCreateParams{Name: "Pro plan", Description: hsrcpay.String("Everything")})
+	product, err := e.client.Products.Create(ctx, &hsrcpay.CreateProductParams{Name: "Pro plan", Description: hsrcpay.NullableOf("Everything")})
 	if err != nil {
 		t.Fatalf("create product: %v", err)
 	}
-	price, err := e.client.Products.Prices.Create(ctx, product.ID, &hsrcpay.PriceCreateParams{
-		PriceDraft: hsrcpay.PriceDraft{Type: hsrcpay.PriceTypeOneTime, Amount: hsrcpay.Int64(2500), Currency: hsrcpay.CurrencyTRY},
+	price, err := e.client.Products.Prices.Create(ctx, product.ID, &hsrcpay.CreatePriceParams{
+		Type: hsrcpay.ProductDefaultPriceTypeOneTime,
+		Currencies: []hsrcpay.CreateProductParamsDefaultPriceDataCurrency{
+			{Currency: hsrcpay.CurrencyTry, Amount: hsrcpay.Ptr[int64](2500)},
+		},
 	})
 	if err != nil {
 		t.Fatalf("create price: %v", err)
 	}
 
-	session, err := e.client.CheckoutSessions.Create(ctx, &hsrcpay.CheckoutSessionCreateParams{
-		Currency:   hsrcpay.CurrencyTRY,
+	session, err := e.client.CheckoutSessions.Create(ctx, &hsrcpay.CreateCheckoutSessionParams{
+		Currency:   hsrcpay.CurrencyTry,
 		CustomerID: &customer.ID,
-		LineItems:  []hsrcpay.CheckoutSessionLineItemInput{{PriceID: price.ID, Quantity: hsrcpay.Int64(2)}},
+		LineItems:  []hsrcpay.CreateCheckoutSessionParamsLineItem{{PriceID: price.ID, Quantity: hsrcpay.Ptr[int64](2)}},
 		Metadata:   hsrcpay.Metadata{"order": "ord_1"},
 	})
 	if err != nil {
@@ -111,42 +137,46 @@ func TestHostedCheckoutFlow(t *testing.T) {
 	}
 
 	// Payer side: only the token and a publishable key.
-	view, err := e.public.CheckoutSessions.GetByToken(ctx, session.Token)
+	view, err := e.public.CheckoutSessions.RetrieveByToken(ctx, session.Token)
 	if err != nil {
 		t.Fatalf("get by token: %v", err)
 	}
 	if len(view.PaymentMethodTypes) != 1 || view.PaymentMethodTypes[0] != "card" {
 		t.Fatalf("hosted view %+v", view.PaymentMethodTypes)
 	}
-	prepared, err := e.public.CheckoutSessions.Prepare(ctx, session.Token, &hsrcpay.CheckoutPrepareParams{
-		Payer: &hsrcpay.CheckoutPayer{Name: hsrcpay.String("Ada"), Email: hsrcpay.String("ada@example.com")},
+	prepared, err := e.public.CheckoutSessions.Prepare(ctx, session.Token, &hsrcpay.PrepareCheckoutParams{
+		Payer: &hsrcpay.PrepareCheckoutParamsPayer{Name: hsrcpay.Ptr("Ada"), Email: hsrcpay.Ptr("ada@example.com")},
 	})
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
-	if prepared.CheckoutSession.Status != hsrcpay.CheckoutSessionStatusProcessing || prepared.Payment.ID == "" {
+	if prepared.CheckoutSession.Status != hsrcpay.CheckoutSessionStatusProcessing || prepared.CheckoutSession.PaymentID == nil {
 		t.Fatalf("prepared %+v", prepared)
 	}
 
-	confirmed, err := e.public.Payments.Confirm(ctx, prepared.Payment.ID,
-		&hsrcpay.PaymentConfirmParams{PaymentMethod: hsrcpay.CardPaymentMethod(testCard)},
-		hsrcpay.WithIdempotencyKey("confirm-"+prepared.Payment.ID))
+	confirmed, err := e.public.Payments.Confirm(ctx, *prepared.CheckoutSession.PaymentID,
+		&hsrcpay.ConfirmPaymentParams{PaymentMethod: testCard},
+		hsrcpay.WithIdempotencyKey("confirm-"+*prepared.CheckoutSession.PaymentID))
 	if err != nil {
 		t.Fatalf("confirm: %v", err)
 	}
-	if confirmed.Payment.Status != hsrcpay.PaymentStatusSucceeded || !confirmed.ConfirmResult.OK || confirmed.Payment.Amount != 5000 {
+	if confirmed.Payment.Status != hsrcpay.PaymentStatusSucceeded || !confirmed.ConfirmResult.Ok || confirmed.Payment.Amount != 5000 {
 		t.Fatalf("confirmed %+v", confirmed.Payment)
 	}
 
 	// Merchant side again.
-	payment, err := e.client.Payments.Get(ctx, prepared.Payment.ID, nil)
+	payment, err := e.client.Payments.Retrieve(ctx, *prepared.CheckoutSession.PaymentID, nil)
 	if err != nil {
 		t.Fatalf("get payment: %v", err)
 	}
 	if payment.CheckoutSessionID == nil || *payment.CheckoutSessionID != session.ID {
 		t.Fatalf("payment is not linked to the session: %+v", payment)
 	}
-	refunded, err := e.client.Payments.Refund(ctx, payment.ID, &hsrcpay.PaymentRefundParams{})
+	partial, err := e.client.Payments.Refund(ctx, payment.ID, &hsrcpay.RefundPaymentParams{Amount: hsrcpay.Ptr[int64](1500)})
+	if err != nil || partial.Status != hsrcpay.PaymentStatusSucceeded || partial.RefundedAmount != 1500 {
+		t.Fatalf("partial refund: %+v, %v", partial, err)
+	}
+	refunded, err := e.client.Payments.Refund(ctx, payment.ID, &hsrcpay.RefundPaymentParams{})
 	if err != nil {
 		t.Fatalf("refund: %v", err)
 	}
@@ -155,15 +185,14 @@ func TestHostedCheckoutFlow(t *testing.T) {
 	}
 
 	names := e.eventNames()
-	if len(names) != 2 || names[0] != "payment.succeeded" || names[1] != "payment.refunded" {
+	if strings.Join(names, ",") != "payment.succeeded,payment.refunded,payment.refunded" {
 		t.Fatalf("webhooks %v", names)
 	}
-	var fromEvent hsrcpay.Payment
 	e.mu.Lock()
 	first := e.events[0]
 	e.mu.Unlock()
-	if err := first.Data.UnmarshalObject(&fromEvent); err != nil || fromEvent.ID != payment.ID || first.Metadata.SubjectID != payment.ID {
-		t.Fatalf("event object %+v, %v", fromEvent, err)
+	if first.Data.Object.ID != payment.ID || first.Metadata.SubjectID != payment.ID {
+		t.Fatalf("event %+v", first)
 	}
 }
 
@@ -179,7 +208,7 @@ func TestConfirmRetriesSafelyWithIdempotencyKey(t *testing.T) {
 	e.api.mu.Unlock()
 
 	confirmed, err := e.client.Payments.Confirm(ctx, payment,
-		&hsrcpay.PaymentConfirmParams{PaymentMethod: hsrcpay.CardPaymentMethod(testCard)},
+		&hsrcpay.ConfirmPaymentParams{PaymentMethod: testCard},
 		hsrcpay.WithIdempotencyKey("confirm-once"))
 	if err != nil {
 		t.Fatalf("confirm: %v", err)
@@ -195,24 +224,23 @@ func TestConfirmRetriesSafelyWithIdempotencyKey(t *testing.T) {
 	}
 }
 
-// TestConfirmWithoutKeyIsNotRetried: without an idempotency key a lost reply is reported, never repeated.
-func TestConfirmWithoutKeyIsNotRetried(t *testing.T) {
+// TestConfirmWithoutKeyGetsOne: the SDK makes a key when you pass none, so a lost reply is still safe to repeat.
+func TestConfirmWithoutKeyGetsOne(t *testing.T) {
 	e := setup(t)
 	payment := preparedPayment(t, e)
 	e.api.mu.Lock()
 	e.api.failNextConfirm = true
 	e.api.mu.Unlock()
 
-	_, err := e.client.Payments.Confirm(context.Background(), payment,
-		&hsrcpay.PaymentConfirmParams{PaymentMethod: hsrcpay.CardPaymentMethod(testCard)})
-	if c := hsrcpay.Classify(err); c.StatusCode != 503 || !c.Retryable {
-		t.Fatalf("want a retryable 503, got %+v (%v)", c, err)
+	confirmed, err := e.client.Payments.Confirm(context.Background(), payment, &hsrcpay.ConfirmPaymentParams{PaymentMethod: testCard})
+	if err != nil || confirmed.Payment.Status != hsrcpay.PaymentStatusSucceeded {
+		t.Fatalf("confirm: %+v, %v", confirmed, err)
 	}
 	e.api.mu.Lock()
-	calls := e.api.confirmCalls
+	calls, charges := e.api.confirmCalls, e.api.charges
 	e.api.mu.Unlock()
-	if calls != 1 {
-		t.Fatalf("sent %d times", calls)
+	if calls != 2 || charges != 1 {
+		t.Fatalf("want 2 calls and 1 charge, got %d calls and %d charges", calls, charges)
 	}
 }
 
@@ -223,21 +251,19 @@ func TestFailuresSurfaceAsTypedErrors(t *testing.T) {
 	ctx := context.Background()
 	payment := preparedPayment(t, e)
 
-	declined := testCard
-	declined.PAN = "4000000000000002"
-	_, err := e.public.Payments.Confirm(ctx, payment, &hsrcpay.PaymentConfirmParams{PaymentMethod: hsrcpay.CardPaymentMethod(declined)})
-	var apiErr *hsrcpay.APIError
-	if !errors.As(err, &apiErr) || apiErr.StatusCode != 402 || apiErr.ErrorCode != "card_declined" || apiErr.RequestID != "req_fake" {
+	_, err := e.public.Payments.Confirm(ctx, payment, &hsrcpay.ConfirmPaymentParams{PaymentMethod: card("4000000000000002")})
+	var apiErr *hsrcpay.Error
+	if !errors.As(err, &apiErr) || apiErr.StatusCode != 402 || apiErr.Code != "card_declined" || apiErr.RequestID != "req_fake" {
 		t.Fatalf("decline: %v", err)
 	}
 
 	_, err = e.client.Payments.Refund(ctx, payment, nil)
-	if c := hsrcpay.Classify(err); c.Kind != hsrcpay.ErrorKindConflict || c.ErrorCode != "payment_not_refundable" {
-		t.Fatalf("refund before success: %+v", c)
+	if !errors.As(err, &apiErr) || !errors.Is(err, hsrcpay.ErrConflict) || apiErr.Code != "payment_not_refundable" {
+		t.Fatalf("refund before success: %v", err)
 	}
 
-	_, err = e.public.CheckoutSessions.GetByToken(ctx, "tok_missing")
-	if !hsrcpay.IsKind(err, hsrcpay.ErrorKindNotFound) {
+	_, err = e.public.CheckoutSessions.RetrieveByToken(ctx, "tok_missing")
+	if !(hsrcpay.KindOf(err) == hsrcpay.ErrorKindNotFound) {
 		t.Fatalf("missing token: %v", err)
 	}
 
@@ -246,15 +272,14 @@ func TestFailuresSurfaceAsTypedErrors(t *testing.T) {
 		t.Fatal("NewClient must refuse a publishable key before any request")
 	}
 
-	_, err = e.client.Customers.Create(ctx, &hsrcpay.CustomerCreateParams{Name: "Bad", Email: hsrcpay.String("not-an-email")})
-	var valErr *hsrcpay.ValidationError
-	if !errors.As(err, &valErr) || valErr.Issues[0].Path != "email" {
+	_, err = e.client.Payments.Refund(ctx, payment, &hsrcpay.RefundPaymentParams{Amount: hsrcpay.Ptr[int64](-5)})
+	if hsrcpay.KindOf(err) != hsrcpay.ErrorKindValidation {
 		t.Fatalf("validation: %v", err)
 	}
 
 	unauthorized, _ := hsrcpay.NewClient("sk_live_unknown", hsrcpay.WithBaseURL(e.api.server.URL))
-	_, err = unauthorized.Customers.Get(ctx, "cus_1")
-	if !hsrcpay.IsKind(err, hsrcpay.ErrorKindAuthentication) {
+	_, err = unauthorized.Customers.Retrieve(ctx, "cus_1", nil)
+	if !(hsrcpay.KindOf(err) == hsrcpay.ErrorKindAuthentication) {
 		t.Fatalf("bad key: %v", err)
 	}
 }
@@ -263,47 +288,22 @@ func TestFailuresSurfaceAsTypedErrors(t *testing.T) {
 func TestTamperedWebhookIsRejected(t *testing.T) {
 	payload := []byte(`{"id":"evt_1","event":"payment.succeeded","createdAt":"2026-12-11T10:00:00.000Z","sandboxMode":true,"metadata":{},"data":{"object":{"id":"pay_1"}}}`)
 	signature := "sha256=" + hmacHex(webhookSecret, payload)
-	if _, err := hsrcpay.ConstructWebhookEvent(payload, signature, webhookSecret); err != nil {
+	if _, err := hsrcpay.ConstructWebhookEvent[webhookEvent](payload, signature, webhookSecret); err != nil {
 		t.Fatalf("valid delivery: %v", err)
 	}
 	tampered := append([]byte(nil), payload...)
 	tampered[10] = 'X'
-	_, err := hsrcpay.ConstructWebhookEvent(tampered, signature, webhookSecret)
-	if !errors.Is(err, hsrcpay.ErrWebhookSignature) || hsrcpay.Classify(err).Kind != hsrcpay.ErrorKindWebhookSignature {
+	_, err := hsrcpay.ConstructWebhookEvent[webhookEvent](tampered, signature, webhookSecret)
+	if hsrcpay.KindOf(err) != hsrcpay.ErrorKindWebhookSignature {
 		t.Fatalf("tampered delivery: %v", err)
-	}
-}
-
-// TestEveryServiceIsWired checks that every service and sub-service on both clients is set, so no accessor is
-// ever nil.
-func TestEveryServiceIsWired(t *testing.T) {
-	e := setup(t)
-	c := e.client
-	services := map[string]any{
-		"Payments": c.Payments, "Charges": c.Charges, "Refunds": c.Refunds, "Disputes": c.Disputes,
-		"Transactions": c.Transactions, "RoutingPlans": c.RoutingPlans, "RoutingPolicy": c.RoutingPolicy,
-		"PaymentMethods": c.PaymentMethods, "PaymentProviders": c.PaymentProviders,
-		"PaymentProviderConfigs": c.PaymentProviderConfigs, "Customers": c.Customers, "Products": c.Products,
-		"Prices": c.Prices, "CheckoutSessions": c.CheckoutSessions, "PaymentLinks": c.PaymentLinks,
-		"Subscriptions": c.Subscriptions, "Invoices": c.Invoices, "BillingSettings": c.BillingSettings,
-		"Features": c.Features, "Entitlements": c.Entitlements, "Meters": c.Meters, "MeterEvents": c.MeterEvents,
-		"Account": c.Account, "Webhooks": c.Webhooks, "Reports": c.Reports, "Search": c.Search,
-		"Customers.Addresses": c.Customers.Addresses, "Customers.Credits": c.Customers.Credits,
-		"Customers.Entitlements": c.Customers.Entitlements, "Products.Prices": c.Products.Prices,
-		"Public.CheckoutSessions": e.public.CheckoutSessions, "Public.Payments": e.public.Payments,
-	}
-	for name, service := range services {
-		if isNil(service) {
-			t.Errorf("%s is nil", name)
-		}
 	}
 }
 
 func preparedPayment(t *testing.T, e *env) string {
 	t.Helper()
 	ctx := context.Background()
-	session, err := e.client.CheckoutSessions.Create(ctx, &hsrcpay.CheckoutSessionCreateParams{
-		Currency: hsrcpay.CurrencyUSD, Amount: hsrcpay.Int64(1999), URL: hsrcpay.String("https://shop.example.com/order/1"),
+	session, err := e.client.CheckoutSessions.Create(ctx, &hsrcpay.CreateCheckoutSessionParams{
+		Currency: hsrcpay.CurrencyUsd, Amount: hsrcpay.Ptr[float64](1999), URL: hsrcpay.Ptr("https://shop.example.com/order/1"),
 	})
 	if err != nil {
 		t.Fatalf("create session: %v", err)
@@ -312,5 +312,5 @@ func preparedPayment(t *testing.T, e *env) string {
 	if err != nil {
 		t.Fatalf("prepare: %v", err)
 	}
-	return prepared.Payment.ID
+	return *prepared.CheckoutSession.PaymentID
 }

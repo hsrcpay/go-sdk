@@ -94,11 +94,11 @@ func (a *exampleAPI) serve(w http.ResponseWriter, r *http.Request) {
 		})
 
 	case "GET /v1/checkout-sessions/token/cs_tok_1":
-		writeData(w, map[string]any{"id": "cs_1", "token": "cs_tok_1", "status": "OPEN", "currency": "TRY"})
+		writeData(w, map[string]any{"id": "cs_1", "token": "cs_tok_1", "status": "PENDING", "currency": "TRY"})
 
 	case "POST /v1/checkout-sessions/token/cs_tok_1/prepare":
 		writeData(w, map[string]any{
-			"checkout_session": map[string]any{"id": "cs_1", "token": "cs_tok_1", "status": "OPEN", "currency": "TRY"},
+			"checkout_session": map[string]any{"id": "cs_1", "token": "cs_tok_1", "status": "PROCESSING", "currency": "TRY", "payment_id": "pay_1"},
 			"payment":          map[string]any{"id": "pay_1"},
 		})
 
