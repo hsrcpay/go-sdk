@@ -777,7 +777,7 @@ func (p *SimulateRoutingPolicyParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *SimulateRoutingPolicyParams) validate() []string {
+func (p SimulateRoutingPolicyParams) validate() []string {
 	var issues []string
 	if !p.Source.known() {
 		issues = append(issues, "source must be one of: draft, active, document")
@@ -857,7 +857,7 @@ func (p *ReplayRoutingPolicyParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ReplayRoutingPolicyParams) validate() []string {
+func (p ReplayRoutingPolicyParams) validate() []string {
 	var issues []string
 	if p.Days != nil {
 		if (*p.Days) < 1 {
@@ -990,7 +990,7 @@ func (p *PublishRoutingPolicyDraftParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *PublishRoutingPolicyDraftParams) validate() []string {
+func (p PublishRoutingPolicyDraftParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.DocumentHash) < 1 {
 		issues = append(issues, "document_hash must have at least 1 characters")
@@ -1032,7 +1032,7 @@ func (p *ListRoutingPolicyVersionsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListRoutingPolicyVersionsParams) validate() []string {
+func (p ListRoutingPolicyVersionsParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {
@@ -1138,7 +1138,7 @@ func (p *CreateRoutingTestCaseParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateRoutingTestCaseParams) validate() []string {
+func (p CreateRoutingTestCaseParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.Name) < 1 {
 		issues = append(issues, "name must have at least 1 characters")
@@ -1165,7 +1165,7 @@ func (p *UpdateRoutingTestCaseParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdateRoutingTestCaseParams) validate() []string {
+func (p UpdateRoutingTestCaseParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.Name) < 1 {
 		issues = append(issues, "name must have at least 1 characters")
@@ -1200,7 +1200,7 @@ func (p *RunRoutingTestCaseParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *RunRoutingTestCaseParams) validate() []string {
+func (p RunRoutingTestCaseParams) validate() []string {
 	var issues []string
 	if !p.Source.known() {
 		issues = append(issues, "source must be one of: draft, active")

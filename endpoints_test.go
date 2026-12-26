@@ -149,6 +149,32 @@ func TestEveryEndpoint(t *testing.T) {
 	}
 }
 
+// Nil params are left out or refused with an error; they never panic.
+func TestNilParams(t *testing.T) {
+	m := newMockServer(t, reply{status: 200, body: `{"data":null}`})
+	client := newTestClient(t, m)
+	for _, row := range readEndpoints(t) {
+		method := methodOf(t, client, row.Call)
+		args := []reflect.Value{reflect.ValueOf(context.Background())}
+		for i := 1; i < method.Type().NumIn()-1; i++ {
+			kind := method.Type().In(i)
+			if kind.Kind() == reflect.String {
+				args = append(args, reflect.ValueOf("id_1").Convert(kind))
+				continue
+			}
+			args = append(args, reflect.Zero(kind))
+		}
+		func() {
+			defer func() {
+				if p := recover(); p != nil {
+					t.Errorf("%s: nil params panic: %v", row.Call, p)
+				}
+			}()
+			method.Call(args)
+		}()
+	}
+}
+
 func TestEveryMethodHasAnEndpointRow(t *testing.T) {
 	covered := map[string]bool{}
 	for _, row := range readEndpoints(t) {

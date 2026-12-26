@@ -764,7 +764,7 @@ type ListWalletsParams struct {
 	CustomerID      *string       `json:"-"`
 	Currency        *Currency     `json:"-"`
 	Status          *WalletStatus `json:"-"`
-	IncludeArchived *string       `json:"-"`
+	IncludeArchived *bool         `json:"-"`
 	Page            *float64      `json:"-"`
 	Limit           *float64      `json:"-"`
 }
@@ -782,7 +782,7 @@ func (p *ListWalletsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListWalletsParams) validate() []string {
+func (p ListWalletsParams) validate() []string {
 	var issues []string
 	if p.Currency != nil {
 		if !(*p.Currency).known() {
@@ -823,7 +823,7 @@ func (p *CreateWalletParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateWalletParams) validate() []string {
+func (p CreateWalletParams) validate() []string {
 	var issues []string
 	if !p.Currency.known() {
 		issues = append(issues, "currency must be one of: USD, TRY, EUR, GBP, JPY, CHF, SEK, NOK, DKK, PLN, CAD, MXN, BRL, RUB")
@@ -847,7 +847,7 @@ type UpdateWalletParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdateWalletParams) validate() []string {
+func (p UpdateWalletParams) validate() []string {
 	var issues []string
 	if p.Name.Valid {
 		if utf8.RuneCountInString(p.Name.Value) < 1 {
@@ -867,8 +867,18 @@ func (p *UpdateWalletParams) validate() []string {
 
 // Credits given balance instead of cash: spent first, never paid out, gone after `expires_at`.
 type CreditWalletParamsGrant struct {
-	Kind      CreditWalletParamsGrantKind `json:"kind"`
-	ExpiresAt *string                     `json:"expires_at,omitempty"`
+	Kind CreditWalletParamsGrantKind `json:"kind"`
+	// ISO-8601 instant.
+	ExpiresAt *string `json:"expires_at,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CreditWalletParamsGrant) validate() []string {
+	var issues []string
+	if !p.Kind.known() {
+		issues = append(issues, "kind must be one of: promotion, billing_credit")
+	}
+	return issues
 }
 
 // CreditWalletParams is `CreditWalletParams`.
@@ -886,7 +896,7 @@ type CreditWalletParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreditWalletParams) validate() []string {
+func (p CreditWalletParams) validate() []string {
 	var issues []string
 	if p.Amount < 1 {
 		issues = append(issues, "amount must be at least 1")
@@ -920,6 +930,9 @@ func (p *CreditWalletParams) validate() []string {
 		if utf8.RuneCountInString((*p.Description)) > 500 {
 			issues = append(issues, "description must have at most 500 characters")
 		}
+	}
+	if p.Grant != nil {
+		issues = append(issues, nestedIssues("grant", (*p.Grant))...)
 	}
 	return issues
 }
@@ -971,7 +984,7 @@ type DebitWalletParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *DebitWalletParams) validate() []string {
+func (p DebitWalletParams) validate() []string {
 	var issues []string
 	if p.Amount < 1 {
 		issues = append(issues, "amount must be at least 1")
@@ -1016,7 +1029,7 @@ type RedeemWalletGiftCodeParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *RedeemWalletGiftCodeParams) validate() []string {
+func (p RedeemWalletGiftCodeParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.Code) < 1 {
 		issues = append(issues, "code must have at least 1 characters")
@@ -1036,7 +1049,7 @@ type TransferCreditsToWalletParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *TransferCreditsToWalletParams) validate() []string {
+func (p TransferCreditsToWalletParams) validate() []string {
 	var issues []string
 	if p.Amount < 1 {
 		issues = append(issues, "amount must be at least 1")
@@ -1052,8 +1065,10 @@ func (p *TransferCreditsToWalletParams) validate() []string {
 
 // WalletStatementParams is `WalletStatementParams`.
 type WalletStatementParams struct {
+	// ISO-8601 instant.
 	From *string `json:"-"`
-	To   *string `json:"-"`
+	// ISO-8601 instant.
+	To *string `json:"-"`
 }
 
 func (p *WalletStatementParams) query() url.Values {
@@ -1089,7 +1104,9 @@ type WalletStatement struct {
 
 // ListWalletTransactionsParams is `ListWalletTransactionsParams`.
 type ListWalletTransactionsParams struct {
-	From  *string  `json:"-"`
+	// ISO-8601 instant.
+	From *string `json:"-"`
+	// ISO-8601 instant.
 	To    *string  `json:"-"`
 	Page  *float64 `json:"-"`
 	Limit *float64 `json:"-"`
@@ -1105,7 +1122,7 @@ func (p *ListWalletTransactionsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListWalletTransactionsParams) validate() []string {
+func (p ListWalletTransactionsParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {
@@ -1130,7 +1147,7 @@ type ReverseWalletTransactionParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ReverseWalletTransactionParams) validate() []string {
+func (p ReverseWalletTransactionParams) validate() []string {
 	var issues []string
 	if p.Amount != nil {
 		if (*p.Amount) < 1 {
@@ -1212,7 +1229,7 @@ func (p *ListWalletHoldsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListWalletHoldsParams) validate() []string {
+func (p ListWalletHoldsParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -1247,7 +1264,7 @@ type CreateWalletHoldParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateWalletHoldParams) validate() []string {
+func (p CreateWalletHoldParams) validate() []string {
 	var issues []string
 	if p.Amount < 1 {
 		issues = append(issues, "amount must be at least 1")
@@ -1292,7 +1309,7 @@ type CaptureWalletHoldParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CaptureWalletHoldParams) validate() []string {
+func (p CaptureWalletHoldParams) validate() []string {
 	var issues []string
 	if p.Amount != nil {
 		if (*p.Amount) < 1 {
@@ -1342,7 +1359,7 @@ type UpdateWalletAutoTopUpParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdateWalletAutoTopUpParams) validate() []string {
+func (p UpdateWalletAutoTopUpParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.PaymentMethodID) < 1 {
 		issues = append(issues, "payment_method_id must have at least 1 characters")

@@ -207,7 +207,7 @@ func (p *CustomerCreditBalanceParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CustomerCreditBalanceParams) validate() []string {
+func (p CustomerCreditBalanceParams) validate() []string {
 	var issues []string
 	if p.Currency != nil {
 		if !(*p.Currency).known() {
@@ -247,7 +247,7 @@ func (p *ListCustomerCreditTransactionsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListCustomerCreditTransactionsParams) validate() []string {
+func (p ListCustomerCreditTransactionsParams) validate() []string {
 	var issues []string
 	if p.Currency != nil {
 		if !(*p.Currency).known() {
@@ -291,15 +291,16 @@ type CustomerCreditTransaction struct {
 
 // IssueCustomerCreditParams is `IssueCustomerCreditParams`.
 type IssueCustomerCreditParams struct {
-	Currency             Currency                        `json:"currency"`
-	Amount               any                             `json:"amount"`
+	Currency Currency `json:"currency"`
+	// Minor units.
+	Amount               int64                           `json:"amount"`
 	Reason               CustomerCreditTransactionReason `json:"reason"`
 	SubscriptionChangeID Nullable[string]                `json:"subscription_change_id,omitzero"`
 	Metadata             Metadata                        `json:"metadata,omitzero"`
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *IssueCustomerCreditParams) validate() []string {
+func (p IssueCustomerCreditParams) validate() []string {
 	var issues []string
 	if !p.Currency.known() {
 		issues = append(issues, "currency must be one of: USD, TRY, EUR, GBP, JPY, CHF, SEK, NOK, DKK, PLN, CAD, MXN, BRL, RUB")
@@ -313,19 +314,21 @@ func (p *IssueCustomerCreditParams) validate() []string {
 // ApplyCustomerCreditParams is `ApplyCustomerCreditParams`.
 type ApplyCustomerCreditParams struct {
 	InvoiceID string `json:"invoice_id"`
-	MaxAmount any    `json:"max_amount,omitzero"`
+	// Minor units.
+	MaxAmount *int64 `json:"max_amount,omitempty"`
 }
 
 // AdjustCustomerCreditParams is `AdjustCustomerCreditParams`.
 type AdjustCustomerCreditParams struct {
-	Currency Currency                         `json:"currency"`
-	Amount   any                              `json:"amount"`
+	Currency Currency `json:"currency"`
+	// Minor units; negative takes credit away.
+	Amount   int64                            `json:"amount"`
 	Reason   *CustomerCreditTransactionReason `json:"reason,omitempty"`
 	Metadata Metadata                         `json:"metadata,omitzero"`
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *AdjustCustomerCreditParams) validate() []string {
+func (p AdjustCustomerCreditParams) validate() []string {
 	var issues []string
 	if !p.Currency.known() {
 		issues = append(issues, "currency must be one of: USD, TRY, EUR, GBP, JPY, CHF, SEK, NOK, DKK, PLN, CAD, MXN, BRL, RUB")

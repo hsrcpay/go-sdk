@@ -6,6 +6,7 @@ package hsrcpay
 import (
 	"context"
 	"net/url"
+	"regexp"
 )
 
 // BillingSettingsService is the `billing_settings` API.
@@ -38,6 +39,9 @@ func (s *BillingSettingsService) Retrieve(ctx context.Context, params *RetrieveB
 func (s *BillingSettingsService) updateRequest(params *UpdateBillingSettingsParams) (*request, error) {
 	if params == nil {
 		params = &UpdateBillingSettingsParams{}
+	}
+	if issues := params.validate(); len(issues) > 0 {
+		return nil, &ValidationError{Label: "billing_settings.update params", Issues: issues}
 	}
 	return &request{method: "PATCH", path: "/v1/billing/settings", query: params.query(), body: params, hasBody: true, noRetry: true}, nil
 }
@@ -165,6 +169,25 @@ type UpdateBillingSettingsParamsCollection struct {
 	DaysUntilDue    *int64                                             `json:"days_until_due,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p UpdateBillingSettingsParamsCollection) validate() []string {
+	var issues []string
+	if p.DefaultBehavior != nil {
+		if !(*p.DefaultBehavior).known() {
+			issues = append(issues, "default_behavior must be one of: auto_charge, email, manual")
+		}
+	}
+	if p.DaysUntilDue != nil {
+		if (*p.DaysUntilDue) < 0 {
+			issues = append(issues, "days_until_due must be at least 0")
+		}
+		if (*p.DaysUntilDue) > 365 {
+			issues = append(issues, "days_until_due must be at most 365")
+		}
+	}
+	return issues
+}
+
 // UpdateBillingSettingsParamsDunning is `UpdateBillingSettingsParamsDunning`.
 type UpdateBillingSettingsParamsDunning struct {
 	RetryScheduleDays            []int64                          `json:"retry_schedule_days,omitzero"`
@@ -173,10 +196,45 @@ type UpdateBillingSettingsParamsDunning struct {
 	ContinueRenewalsWhilePastDue *bool                            `json:"continue_renewals_while_past_due,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p UpdateBillingSettingsParamsDunning) validate() []string {
+	var issues []string
+	if p.RetryScheduleDays != nil {
+		if len(p.RetryScheduleDays) > 8 {
+			issues = append(issues, "retry_schedule_days must have at most 8 items")
+		}
+	}
+	if p.EndAction != nil {
+		if !(*p.EndAction).known() {
+			issues = append(issues, "end_action must be one of: cancel, mark_unpaid, keep_past_due")
+		}
+	}
+	return issues
+}
+
 // UpdateBillingSettingsParamsTrial is `UpdateBillingSettingsParamsTrial`.
 type UpdateBillingSettingsParamsTrial struct {
 	EndWithoutPaymentMethod *BillingSettingsTrialEndWithoutPaymentMethod `json:"end_without_payment_method,omitempty"`
 	ReminderDaysBefore      *int64                                       `json:"reminder_days_before,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p UpdateBillingSettingsParamsTrial) validate() []string {
+	var issues []string
+	if p.EndWithoutPaymentMethod != nil {
+		if !(*p.EndWithoutPaymentMethod).known() {
+			issues = append(issues, "end_without_payment_method must be one of: cancel, create_invoice")
+		}
+	}
+	if p.ReminderDaysBefore != nil {
+		if (*p.ReminderDaysBefore) < 0 {
+			issues = append(issues, "reminder_days_before must be at least 0")
+		}
+		if (*p.ReminderDaysBefore) > 30 {
+			issues = append(issues, "reminder_days_before must be at most 30")
+		}
+	}
+	return issues
 }
 
 // UpdateBillingSettingsParamsRenewal is `UpdateBillingSettingsParamsRenewal`.
@@ -184,14 +242,50 @@ type UpdateBillingSettingsParamsRenewal struct {
 	ReminderDaysBefore *int64 `json:"reminder_days_before,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p UpdateBillingSettingsParamsRenewal) validate() []string {
+	var issues []string
+	if p.ReminderDaysBefore != nil {
+		if (*p.ReminderDaysBefore) < 0 {
+			issues = append(issues, "reminder_days_before must be at least 0")
+		}
+		if (*p.ReminderDaysBefore) > 60 {
+			issues = append(issues, "reminder_days_before must be at most 60")
+		}
+	}
+	return issues
+}
+
 // UpdateBillingSettingsParamsProration is `UpdateBillingSettingsParamsProration`.
 type UpdateBillingSettingsParamsProration struct {
 	DefaultBehavior *SubscriptionChangeProrationBehavior `json:"default_behavior,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p UpdateBillingSettingsParamsProration) validate() []string {
+	var issues []string
+	if p.DefaultBehavior != nil {
+		if !(*p.DefaultBehavior).known() {
+			issues = append(issues, "default_behavior must be one of: none, create_prorations, always_invoice")
+		}
+	}
+	return issues
+}
+
 // UpdateBillingSettingsParamsInvoice is `UpdateBillingSettingsParamsInvoice`.
 type UpdateBillingSettingsParamsInvoice struct {
 	NumberPrefix *string `json:"number_prefix,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p UpdateBillingSettingsParamsInvoice) validate() []string {
+	var issues []string
+	if p.NumberPrefix != nil {
+		if !regexp.MustCompile("^[A-Z0-9][A-Z0-9\\-]{0,11}$").MatchString((*p.NumberPrefix)) {
+			issues = append(issues, "number_prefix must match ^[A-Z0-9][A-Z0-9-]{0,11}$")
+		}
+	}
+	return issues
 }
 
 // UpdateBillingSettingsParamsCustomerEmails is `UpdateBillingSettingsParamsCustomerEmails`.
@@ -222,4 +316,28 @@ func (p *UpdateBillingSettingsParams) query() url.Values {
 	q := url.Values{}
 	addQuery(q, "account_id", p.AccountID)
 	return q
+}
+
+// validate checks the documented rules before a request is sent.
+func (p UpdateBillingSettingsParams) validate() []string {
+	var issues []string
+	if p.Collection != nil {
+		issues = append(issues, nestedIssues("collection", (*p.Collection))...)
+	}
+	if p.Dunning != nil {
+		issues = append(issues, nestedIssues("dunning", (*p.Dunning))...)
+	}
+	if p.Trial != nil {
+		issues = append(issues, nestedIssues("trial", (*p.Trial))...)
+	}
+	if p.Renewal != nil {
+		issues = append(issues, nestedIssues("renewal", (*p.Renewal))...)
+	}
+	if p.Proration != nil {
+		issues = append(issues, nestedIssues("proration", (*p.Proration))...)
+	}
+	if p.Invoice != nil {
+		issues = append(issues, nestedIssues("invoice", (*p.Invoice))...)
+	}
+	return issues
 }

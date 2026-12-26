@@ -178,7 +178,7 @@ func (p *ListFeaturesParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListFeaturesParams) validate() []string {
+func (p ListFeaturesParams) validate() []string {
 	var issues []string
 	if p.LookupKey != nil {
 		if utf8.RuneCountInString((*p.LookupKey)) < 1 {
@@ -230,7 +230,7 @@ func (p *CreateFeatureParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateFeatureParams) validate() []string {
+func (p CreateFeatureParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.LookupKey) < 1 {
 		issues = append(issues, "lookup_key must have at least 1 characters")
@@ -238,7 +238,7 @@ func (p *CreateFeatureParams) validate() []string {
 	if utf8.RuneCountInString(p.LookupKey) > 128 {
 		issues = append(issues, "lookup_key must have at most 128 characters")
 	}
-	if !regexp.MustCompile("^[a-z0-9][a-z0-9_.-]*$").MatchString(p.LookupKey) {
+	if !regexp.MustCompile("^[a-z0-9][a-z0-9_.\\-]*$").MatchString(p.LookupKey) {
 		issues = append(issues, "lookup_key must match ^[a-z0-9][a-z0-9_.-]*$")
 	}
 	if utf8.RuneCountInString(p.Name) < 1 {
@@ -288,7 +288,7 @@ func (p *UpdateFeatureParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdateFeatureParams) validate() []string {
+func (p UpdateFeatureParams) validate() []string {
 	var issues []string
 	if p.Name != nil {
 		if utf8.RuneCountInString((*p.Name)) < 1 {

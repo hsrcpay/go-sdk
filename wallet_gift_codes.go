@@ -133,7 +133,7 @@ func (p *ListWalletGiftCodesParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListWalletGiftCodesParams) validate() []string {
+func (p ListWalletGiftCodesParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -200,7 +200,7 @@ func (p *CreateWalletGiftCodeParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateWalletGiftCodeParams) validate() []string {
+func (p CreateWalletGiftCodeParams) validate() []string {
 	var issues []string
 	if !p.Currency.known() {
 		issues = append(issues, "currency must be one of: USD, TRY, EUR, GBP, JPY, CHF, SEK, NOK, DKK, PLN, CAD, MXN, BRL, RUB")

@@ -84,7 +84,7 @@
   {"id": "checkout_sessions.create", "call": "checkout_sessions.create", "ids": [], "method": "POST", "path": "/v1/checkout-sessions", "body": {"currency": "TRY", "amount": 1000, "url": "https://x.test"}},
   {"id": "checkout_sessions.retrieve", "call": "checkout_sessions.retrieve", "ids": ["cs_1"], "method": "GET", "path": "/v1/checkout-sessions/cs_1"},
   {"id": "checkout_sessions.expire", "call": "checkout_sessions.expire", "ids": ["cs_1"], "method": "POST", "path": "/v1/checkout-sessions/cs_1/expire"},
-  {"id": "payment_links.create", "call": "payment_links.create", "ids": [], "method": "POST", "path": "/v1/payment-links", "body": {"name": "Donate", "currency": "TRY", "amount_mode": "CUSTOMER_INPUT", "customer_input_min": 100}},
+  {"id": "payment_links.create", "call": "payment_links.create", "ids": [], "method": "POST", "path": "/v1/payment-links", "body": {"name": "Donate", "currency": "TRY", "amount_mode": "CUSTOMER_INPUT", "customer_input_min": "100"}},
   {"id": "payment_links.update", "call": "payment_links.update", "ids": ["pl_1"], "method": "PATCH", "path": "/v1/payment-links/pl_1", "body": {"status": "INACTIVE"}},
   {"id": "payment_links.archive", "call": "payment_links.archive", "ids": ["pl_1"], "method": "POST", "path": "/v1/payment-links/pl_1/archive"},
   {"id": "payment_links.stats", "call": "payment_links.stats", "ids": ["pl_1"], "method": "GET", "path": "/v1/payment-links/pl_1/stats"},
@@ -188,7 +188,7 @@
   {"id": "routing_policy.test_cases.delete", "call": "routing_policy.test_cases.delete", "ids": ["tc_1"], "method": "DELETE", "path": "/v1/routing-policy/test-cases/tc_1"},
   {"id": "routing_policy.test_cases.run", "call": "routing_policy.test_cases.run", "ids": [], "method": "POST", "path": "/v1/routing-policy/test-cases/run", "body": {"source": "draft"}},
   {"id": "customers.pending_invoice_items.list", "call": "customers.pending_invoice_items.list", "ids": ["cus_1"], "method": "GET", "path": "/v1/customers/cus_1/pending-invoice-items"},
-  {"id": "customers.pending_invoice_items.add", "call": "customers.pending_invoice_items.add", "ids": ["cus_1"], "method": "POST", "path": "/v1/customers/cus_1/pending-invoice-items", "body": {"key": "k", "group_key": "g", "description": "d", "amount": "100", "currency": "TRY"}},
+  {"id": "customers.pending_invoice_items.add", "call": "customers.pending_invoice_items.add", "ids": ["cus_1"], "method": "POST", "path": "/v1/customers/cus_1/pending-invoice-items", "body": {"key": "k", "group_key": "g", "description": "d", "amount": 100, "currency": "TRY"}},
   {"id": "customers.pending_invoice_items.invoice", "call": "customers.pending_invoice_items.invoice", "ids": ["cus_1"], "method": "POST", "path": "/v1/customers/cus_1/pending-invoice-items/invoice", "body": {"currency": "TRY"}},
   {"id": "customers.pending_invoice_items.void", "call": "customers.pending_invoice_items.void", "ids": ["cus_1", "pii_1"], "method": "POST", "path": "/v1/customers/cus_1/pending-invoice-items/pii_1/void"},
   {"id": "products.prices.delete", "call": "products.prices.delete", "ids": ["prod_1", "price_1"], "method": "DELETE", "path": "/v1/products/prod_1/prices/price_1"},
@@ -215,5 +215,9 @@
   {"id": "customers.addresses.update", "call": "customers.addresses.update", "ids": ["cus_1", "ad_1"], "method": "PATCH", "path": "/v1/customers/cus_1/addresses/ad_1", "body": {"city": "Ankara"}},
   {"id": "checkout_sessions.update", "call": "checkout_sessions.update", "ids": ["cs_1"], "method": "PUT", "path": "/v1/checkout-sessions/cs_1", "body": {"metadata": {"order": "7"}}},
   {"id": "payment_links.list", "call": "payment_links.list", "ids": [], "method": "GET", "path": "/v1/payment-links", "query": {"limit": ["5"]}},
-  {"id": "payment_links.open", "call": "payment_links.open", "ids": ["pl_1"], "method": "POST", "path": "/v1/payment-links/pl_1/open", "body": {"checkout_base_url": "https://pay.x.test"}}
+  {"id": "payment_links.open", "call": "payment_links.open", "ids": ["pl_1"], "method": "POST", "path": "/v1/payment-links/pl_1/open", "body": {"checkout_base_url": "https://pay.x.test"}},
+  {"id": "payments.lookup_card", "call": "payments.lookup_card", "ids": [], "method": "POST", "path": "/v1/payments/card_lookup", "query": {"account_id": ["acc_1"]}, "body": {"bin": "42424242", "amount": 2500, "currency": "TRY", "drivers": ["stripe"]}},
+  {"id": "account.requirements.list", "call": "account.requirements.list", "ids": ["acc_1"], "method": "GET", "path": "/v1/accounts/acc_1/requirements"},
+  {"id": "account.requirements.retrieve", "call": "account.requirements.retrieve", "ids": ["acc_1", "req_1"], "method": "GET", "path": "/v1/accounts/acc_1/requirements/req_1"},
+  {"id": "account.requirements.submit", "call": "account.requirements.submit", "ids": ["acc_1", "req_1"], "method": "POST", "path": "/v1/accounts/acc_1/requirements/req_1/submit"}
 ]

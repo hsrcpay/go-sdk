@@ -367,7 +367,7 @@ type ListPaymentProviderConfigsParams struct {
 	Page      *float64 `json:"-"`
 	Limit     *float64 `json:"-"`
 	// `true` adds `stats` from the account's charges: `success_rate` and `p50_latency_ms` (last 24 hours, latency only for charges without a customer step) and `timeouts_1h` (failed charges the provider never answered, last hour).
-	IncludeStats *string `json:"-"`
+	IncludeStats *bool `json:"-"`
 }
 
 func (p *ListPaymentProviderConfigsParams) query() url.Values {
@@ -380,7 +380,7 @@ func (p *ListPaymentProviderConfigsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListPaymentProviderConfigsParams) validate() []string {
+func (p ListPaymentProviderConfigsParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {
@@ -418,7 +418,7 @@ func (p *CreatePaymentProviderConfigParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreatePaymentProviderConfigParams) validate() []string {
+func (p CreatePaymentProviderConfigParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -442,7 +442,7 @@ type UpdatePaymentProviderConfigParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdatePaymentProviderConfigParams) validate() []string {
+func (p UpdatePaymentProviderConfigParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -530,7 +530,7 @@ type CreatePaymentProviderConfigFeeRuleParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreatePaymentProviderConfigFeeRuleParams) validate() []string {
+func (p CreatePaymentProviderConfigFeeRuleParams) validate() []string {
 	var issues []string
 	if p.CardOrigin.Valid {
 		if !p.CardOrigin.Value.known() {
@@ -558,7 +558,7 @@ type UpdatePaymentProviderConfigFeeRuleParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdatePaymentProviderConfigFeeRuleParams) validate() []string {
+func (p UpdatePaymentProviderConfigFeeRuleParams) validate() []string {
 	var issues []string
 	if p.CardOrigin.Valid {
 		if !p.CardOrigin.Value.known() {

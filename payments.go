@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"iter"
 	"net/url"
+	"regexp"
 	"unicode/utf8"
 )
 
@@ -343,6 +344,27 @@ func (s *PaymentsService) Timeline(ctx context.Context, paymentID string, params
 		return nil, err
 	}
 	return doData[PaymentTimeline](ctx, s.http, r, opts)
+}
+
+func (s *PaymentsService) lookupCardRequest(params *CardLookupParams) (*request, error) {
+	if params == nil {
+		return nil, &ValidationError{Label: "payments.lookupCard params", Issues: []string{"params is required"}}
+	}
+	if issues := params.validate(); len(issues) > 0 {
+		return nil, &ValidationError{Label: "payments.lookupCard params", Issues: issues}
+	}
+	return &request{method: "POST", path: "/v1/payments/card_lookup", query: params.query(), body: params, hasBody: true, idempotent: true}, nil
+}
+
+// LookupCard: Card facts of a BIN (brand, network, funding, issuer, domestic or international) and the installment counts a route can pay with it for an amount, before the card is entered in full. Nothing is stored and no card data is sent. A hint only: prepare and confirm decide again on the full card, so an installment count missing there is refused.
+//
+// `POST /v1/payments/card_lookup`
+func (s *PaymentsService) LookupCard(ctx context.Context, params *CardLookupParams, opts ...Option) (*CardLookup, error) {
+	r, err := s.lookupCardRequest(params)
+	if err != nil {
+		return nil, err
+	}
+	return doData[CardLookup](ctx, s.http, r, opts)
 }
 
 // PaymentPreparationsService is the `payments.preparations` API.
@@ -1065,7 +1087,7 @@ type RetrievePaymentParams struct {
 	AccountID *string `json:"-"`
 	// When true, embed `charges` on each payment.
 	IncludeCharges *bool `json:"-"`
-	// When true, embed `routing_plans` (core shape) on each payment.
+	// When true, embed `routing_plans` on each payment.
 	IncludeRoutingPlans *bool `json:"-"`
 	// When true, embed timeline `events` for each payment.
 	IncludeEvents *bool `json:"-"`
@@ -1388,7 +1410,7 @@ type ListPaymentsParams struct {
 	OrderDirection *ListPaymentsParamsOrderDirection `json:"-"`
 	// When true, embed `charges` on each payment.
 	IncludeCharges *bool `json:"-"`
-	// When true, embed `routing_plans` (core shape) on each payment.
+	// When true, embed `routing_plans` on each payment.
 	IncludeRoutingPlans *bool `json:"-"`
 	// When true, embed timeline `events` for each payment.
 	IncludeEvents *bool `json:"-"`
@@ -1435,7 +1457,7 @@ func (p *ListPaymentsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListPaymentsParams) validate() []string {
+func (p ListPaymentsParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {
@@ -1548,9 +1570,59 @@ type CreatePaymentParamsPreferences struct {
 	ConfigIds   []string                                   `json:"configIds,omitzero"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CreatePaymentParamsPreferences) validate() []string {
+	var issues []string
+	if p.MethodKinds != nil {
+		if len(p.MethodKinds) < 1 {
+			issues = append(issues, "methodKinds must have at least 1 items")
+		}
+		for _, item := range p.MethodKinds {
+			if !item.known() {
+				issues = append(issues, "methodKinds items must be one of: card, wallet, bank_debit, bank_transfer, crypto")
+			}
+		}
+	}
+	if p.Capture != nil {
+		if !(*p.Capture).known() {
+			issues = append(issues, "capture must be one of: automatic, manual")
+		}
+	}
+	if p.Card != nil {
+		issues = append(issues, nestedIssues("card", (*p.Card))...)
+	}
+	if p.Reuse != nil {
+		if !(*p.Reuse).known() {
+			issues = append(issues, "reuse must be one of: customer_initiated, merchant_initiated")
+		}
+	}
+	if p.Channel != nil {
+		if !(*p.Channel).known() {
+			issues = append(issues, "channel must be one of: web, mobile_app")
+		}
+	}
+	if p.ConfigIds != nil {
+		if len(p.ConfigIds) < 1 {
+			issues = append(issues, "configIds must have at least 1 items")
+		}
+	}
+	return issues
+}
+
 // CreatePaymentParamsPreferencesCard is `CreatePaymentParamsPreferencesCard`.
 type CreatePaymentParamsPreferencesCard struct {
 	Authentication *CreatePaymentParamsPreferencesCardAuthentication `json:"authentication,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CreatePaymentParamsPreferencesCard) validate() []string {
+	var issues []string
+	if p.Authentication != nil {
+		if !(*p.Authentication).known() {
+			issues = append(issues, "authentication must be one of: required, automatic, off")
+		}
+	}
+	return issues
 }
 
 // CreatePaymentParams is `CreatePaymentParams`.
@@ -1584,8 +1656,11 @@ func (p *CreatePaymentParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreatePaymentParams) validate() []string {
+func (p CreatePaymentParams) validate() []string {
 	var issues []string
+	if p.Preferences != nil {
+		issues = append(issues, nestedIssues("preferences", (*p.Preferences))...)
+	}
 	if p.Amount != nil {
 		if (*p.Amount) < 10 {
 			issues = append(issues, "amount must be at least 10")
@@ -1624,6 +1699,16 @@ type NewPaymentMethod struct {
 	Save *bool `json:"save,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p NewPaymentMethod) validate() []string {
+	var issues []string
+	if !p.Type.known() {
+		issues = append(issues, "type must be one of: card, wallet, crypto")
+	}
+	issues = append(issues, nestedIssues("data", p.Data)...)
+	return issues
+}
+
 // Card schema
 type CardData struct {
 	Name  string  `json:"name"`
@@ -1633,11 +1718,47 @@ type CardData struct {
 	Cvv   *string `json:"cvv,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CardData) validate() []string {
+	var issues []string
+	if !regexp.MustCompile("^(0?[1-9]|1[0-2])$").MatchString(p.Month) {
+		issues = append(issues, "month must match ^(0?[1-9]|1[0-2])$")
+	}
+	if !regexp.MustCompile("^([0-9]{2}|[0-9]{4})$").MatchString(p.Year) {
+		issues = append(issues, "year must match ^(\\d{2}|\\d{4})$")
+	}
+	if p.Cvv != nil {
+		if !regexp.MustCompile("^([0-9]{3,4})?$").MatchString((*p.Cvv)) {
+			issues = append(issues, "cvv must match ^(\\d{3,4})?$")
+		}
+	}
+	return issues
+}
+
 // Wallet schema
 type WalletData struct {
 	Brand   WalletBrand `json:"brand"`
 	Handle  *string     `json:"handle,omitempty"`
 	Cashtag *string     `json:"cashtag,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p WalletData) validate() []string {
+	var issues []string
+	if !p.Brand.known() {
+		issues = append(issues, "brand must be one of: cash_app_pay, papara, paypal")
+	}
+	if p.Handle != nil {
+		if utf8.RuneCountInString((*p.Handle)) > 254 {
+			issues = append(issues, "handle must have at most 254 characters")
+		}
+	}
+	if p.Cashtag != nil {
+		if utf8.RuneCountInString((*p.Cashtag)) > 21 {
+			issues = append(issues, "cashtag must have at most 21 characters")
+		}
+	}
+	return issues
 }
 
 // Crypto schema
@@ -1650,6 +1771,34 @@ type CryptoData struct {
 	PayerAddress *string `json:"payer_address,omitempty"`
 	// Where an overpay return or a refund goes.
 	RefundAddress *string `json:"refund_address,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CryptoData) validate() []string {
+	var issues []string
+	if utf8.RuneCountInString(p.Asset) < 1 {
+		issues = append(issues, "asset must have at least 1 characters")
+	}
+	if utf8.RuneCountInString(p.Asset) > 32 {
+		issues = append(issues, "asset must have at most 32 characters")
+	}
+	if utf8.RuneCountInString(p.Network) < 1 {
+		issues = append(issues, "network must have at least 1 characters")
+	}
+	if utf8.RuneCountInString(p.Network) > 32 {
+		issues = append(issues, "network must have at most 32 characters")
+	}
+	if p.PayerAddress != nil {
+		if utf8.RuneCountInString((*p.PayerAddress)) > 128 {
+			issues = append(issues, "payer_address must have at most 128 characters")
+		}
+	}
+	if p.RefundAddress != nil {
+		if utf8.RuneCountInString((*p.RefundAddress)) > 128 {
+			issues = append(issues, "refund_address must have at most 128 characters")
+		}
+	}
+	return issues
 }
 
 // HostedPaymentMethod is `HostedPaymentMethod`.
@@ -1668,10 +1817,63 @@ type SavedPaymentMethod struct {
 type ConfirmPaymentParamsPreferences struct {
 	MethodKinds []CreatePaymentParamsPreferencesMethodKind `json:"methodKinds,omitzero"`
 	Capture     *CreatePaymentParamsPreferencesCapture     `json:"capture,omitempty"`
-	Card        *CreatePaymentParamsPreferencesCard        `json:"card,omitempty"`
+	Card        *ConfirmPaymentParamsPreferencesCard       `json:"card,omitempty"`
 	Reuse       *CreatePaymentParamsPreferencesReuse       `json:"reuse,omitempty"`
 	Channel     *CreatePaymentParamsPreferencesChannel     `json:"channel,omitempty"`
 	ConfigIds   []string                                   `json:"configIds,omitzero"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p ConfirmPaymentParamsPreferences) validate() []string {
+	var issues []string
+	if p.MethodKinds != nil {
+		if len(p.MethodKinds) < 1 {
+			issues = append(issues, "methodKinds must have at least 1 items")
+		}
+		for _, item := range p.MethodKinds {
+			if !item.known() {
+				issues = append(issues, "methodKinds items must be one of: card, wallet, bank_debit, bank_transfer, crypto")
+			}
+		}
+	}
+	if p.Capture != nil {
+		if !(*p.Capture).known() {
+			issues = append(issues, "capture must be one of: automatic, manual")
+		}
+	}
+	if p.Card != nil {
+		issues = append(issues, nestedIssues("card", (*p.Card))...)
+	}
+	if p.Reuse != nil {
+		if !(*p.Reuse).known() {
+			issues = append(issues, "reuse must be one of: customer_initiated, merchant_initiated")
+		}
+	}
+	if p.Channel != nil {
+		if !(*p.Channel).known() {
+			issues = append(issues, "channel must be one of: web, mobile_app")
+		}
+	}
+	if p.ConfigIds != nil {
+		if len(p.ConfigIds) < 1 {
+			issues = append(issues, "configIds must have at least 1 items")
+		}
+	}
+	return issues
+}
+
+// ConfirmPaymentParamsPreferencesCard is `ConfirmPaymentParamsPreferencesCard`.
+type ConfirmPaymentParamsPreferencesCard struct {
+	Authentication CreatePaymentParamsPreferencesCardAuthentication `json:"authentication"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p ConfirmPaymentParamsPreferencesCard) validate() []string {
+	var issues []string
+	if !p.Authentication.known() {
+		issues = append(issues, "authentication must be one of: required, automatic, off")
+	}
+	return issues
 }
 
 // Fraud and 3DS context: client IP, user agent, and optional enrichment map.
@@ -1700,8 +1902,11 @@ type ConfirmPaymentParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ConfirmPaymentParams) validate() []string {
+func (p ConfirmPaymentParams) validate() []string {
 	var issues []string
+	if p.PaymentMethod != nil {
+		issues = append(issues, nestedIssues("payment_method", p.PaymentMethod)...)
+	}
 	if p.PreparationID != nil {
 		if utf8.RuneCountInString((*p.PreparationID)) < 1 {
 			issues = append(issues, "preparation_id must have at least 1 characters")
@@ -1732,6 +1937,9 @@ func (p *ConfirmPaymentParams) validate() []string {
 		if utf8.RuneCountInString((*p.ReturnURL)) > 2048 {
 			issues = append(issues, "return_url must have at most 2048 characters")
 		}
+	}
+	if p.Preferences != nil {
+		issues = append(issues, nestedIssues("preferences", (*p.Preferences))...)
 	}
 	return issues
 }
@@ -1765,6 +1973,13 @@ type PreparePaymentParamsPaymentMethod struct {
 	Save *bool `json:"save,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p PreparePaymentParamsPaymentMethod) validate() []string {
+	var issues []string
+	issues = append(issues, nestedIssues("data", p.Data)...)
+	return issues
+}
+
 // PreparePaymentParams is `PreparePaymentParams`.
 type PreparePaymentParams struct {
 	// Raw card data. Needs the `payments.server_card_data` capability from a server credential, or our card entry origin from a browser credential.
@@ -1774,8 +1989,9 @@ type PreparePaymentParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *PreparePaymentParams) validate() []string {
+func (p PreparePaymentParams) validate() []string {
 	var issues []string
+	issues = append(issues, nestedIssues("payment_method", p.PaymentMethod)...)
 	if p.Drivers != nil {
 		if len(p.Drivers) > 8 {
 			issues = append(issues, "drivers must have at most 8 items")
@@ -1867,7 +2083,7 @@ type ContinuePaymentParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ContinuePaymentParams) validate() []string {
+func (p ContinuePaymentParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.ChargeID) < 1 {
 		issues = append(issues, "charge_id must have at least 1 characters")
@@ -1912,7 +2128,7 @@ type RefundPaymentParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *RefundPaymentParams) validate() []string {
+func (p RefundPaymentParams) validate() []string {
 	var issues []string
 	if p.Amount != nil {
 		if (*p.Amount) <= 0 {
@@ -1951,7 +2167,7 @@ type ApplyWalletPaymentParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ApplyWalletPaymentParams) validate() []string {
+func (p ApplyWalletPaymentParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.WalletID) < 1 {
 		issues = append(issues, "wallet_id must have at least 1 characters")
@@ -2003,7 +2219,7 @@ func (p *TimelinePaymentParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *TimelinePaymentParams) validate() []string {
+func (p TimelinePaymentParams) validate() []string {
 	var issues []string
 	if p.Limit != nil {
 		if (*p.Limit) < 1 {
@@ -2052,6 +2268,93 @@ type PaymentTimelineEntryRefs struct {
 type PaymentTimelineEntryDefaultText struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
+}
+
+// CardLookupParams is `CardLookupParams`.
+type CardLookupParams struct {
+	// Account of a dashboard user; API keys carry their own.
+	AccountID *string `json:"-"`
+	// The first 6 to 8 digits of the card number. Never send more: the full number goes to prepare or confirm.
+	Bin string `json:"bin"`
+	// The payment the card is for: its amount, currency, preferences and metadata are used.
+	PaymentID *string `json:"payment_id,omitempty"`
+	// Without `payment_id`: the amount in minor units the options are for.
+	Amount *int64 `json:"amount,omitempty"`
+	// Without `payment_id`: ISO 4217 currency of `amount`.
+	Currency *string `json:"currency,omitempty"`
+	// Drivers the browser can run (`stripe`, `razorpay`, `felix`). Absent on confirm: the ones listed at prepare. Absent on continue: the plan as built; `[]` (a reload left the card fields empty) skips the remaining browser steps.
+	Drivers []BrowserDriver `json:"drivers,omitzero"`
+}
+
+func (p *CardLookupParams) query() url.Values {
+	q := url.Values{}
+	addQuery(q, "account_id", p.AccountID)
+	return q
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CardLookupParams) validate() []string {
+	var issues []string
+	if !regexp.MustCompile("^[0-9]{6,8}$").MatchString(p.Bin) {
+		issues = append(issues, "bin must match ^\\d{6,8}$")
+	}
+	if p.Amount != nil {
+		if (*p.Amount) <= 0 {
+			issues = append(issues, "amount must be greater than 0")
+		}
+		if (*p.Amount) > 9007199254740991 {
+			issues = append(issues, "amount must be at most 9007199254740991")
+		}
+	}
+	if p.Currency != nil {
+		if utf8.RuneCountInString((*p.Currency)) < 3 {
+			issues = append(issues, "currency must have at least 3 characters")
+		}
+		if utf8.RuneCountInString((*p.Currency)) > 3 {
+			issues = append(issues, "currency must have at most 3 characters")
+		}
+	}
+	if p.Drivers != nil {
+		if len(p.Drivers) > 8 {
+			issues = append(issues, "drivers must have at most 8 items")
+		}
+		for _, item := range p.Drivers {
+			if !item.known() {
+				issues = append(issues, "drivers items must be one of: stripe, razorpay, felix")
+			}
+		}
+	}
+	return issues
+}
+
+// CardLookup is `CardLookup`.
+type CardLookup struct {
+	Object string `json:"object"`
+	// The first 6 digits of the BIN looked up.
+	Bin string `json:"bin"`
+	// What the BIN data knows about the card.
+	Card    *CardLookupCard            `json:"card,omitempty"`
+	Options *PaymentPreparationOptions `json:"options,omitempty"`
+	// Whether any route can pay this card for the amount.
+	Payable bool `json:"payable"`
+	// Amount (minor units) the options were computed for.
+	Amount   float64 `json:"amount"`
+	Currency string  `json:"currency"`
+	// The payment the lookup was made for, when one was sent.
+	PaymentID *string `json:"payment_id,omitempty"`
+}
+
+// What the BIN data knows about the card.
+type CardLookupCard struct {
+	Brand *string `json:"brand,omitempty"`
+	// Card network the route would process the card on.
+	Network *string `json:"network,omitempty"`
+	// `credit`, `debit` or `prepaid` (`credit` when the BIN data does not say).
+	Funding string `json:"funding"`
+	// Issuer country against the account country; null when the issuer country is unknown.
+	Origin        *PaymentProviderConfigFeeRuleCardOrigin `json:"origin,omitempty"`
+	Issuer        *string                                 `json:"issuer,omitempty"`
+	IssuerCountry *string                                 `json:"issuer_country,omitempty"`
 }
 
 // ConfirmPaymentParamsPaymentMethod is one of: NewPaymentMethod, HostedPaymentMethod, SavedPaymentMethod.

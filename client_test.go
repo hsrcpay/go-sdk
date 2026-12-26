@@ -87,6 +87,86 @@ func TestEmptyIDIsRefusedBeforeSending(t *testing.T) {
 	}
 }
 
+func TestFalseFlagsAreSent(t *testing.T) {
+	m := newMockServer(t, okReply(map[string]any{"id": "pay_1"}))
+	client := newTestClient(t, m)
+	if _, err := client.Payments.Retrieve(ctx(), "pay_1", &RetrievePaymentParams{IncludeCharges: Ptr(false), IncludeCustomer: Ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	expectCall(t, m.Last(), "GET", "/v1/payments/pay_1", map[string]string{"include_charges": "false", "include_customer": "true"})
+}
+
+func TestCardLookupRefusesMoreThanTheBin(t *testing.T) {
+	for _, bin := range []string{"4111111111111111", "4111 1111 1111 1111", "41111", "41111111\n"} {
+		m := newMockServer(t, okReply(nil))
+		_, err := newTestClient(t, m).Payments.LookupCard(ctx(), &CardLookupParams{Bin: bin, Amount: Ptr[int64](2500), Currency: Ptr("TRY")})
+		if KindOf(err) != ErrorKindValidation || !strings.Contains(err.Error(), "bin must match") || len(m.Calls()) != 0 {
+			t.Fatalf("%q: got %v after %d calls", bin, err, len(m.Calls()))
+		}
+		if strings.Contains(err.Error(), bin) {
+			t.Fatalf("the error repeats the number: %v", err)
+		}
+	}
+}
+
+func TestCustomerUpdateSendsNullToClear(t *testing.T) {
+	m := newMockServer(t, okReply(map[string]any{"id": "cus_1"}))
+	params := &UpdateCustomerParams{Name: Null[string](), Phone: NullableOf("+905550000000")}
+	if _, err := newTestClient(t, m).Customers.Update(ctx(), "cus_1", params); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(m.Last().Body); got != `{"name":null,"phone":"+905550000000"}` {
+		t.Fatalf("body %s", got)
+	}
+}
+
+func TestPaymentLinkAmountsAreDigits(t *testing.T) {
+	m := newMockServer(t, okReply(nil))
+	_, err := newTestClient(t, m).PaymentLinks.Create(ctx(), &CreatePaymentLinkParams{
+		Name: "Pro", Currency: CurrencyTry, AmountMode: CheckoutSessionAmountModeFixed, FixedAmount: Ptr("29.00"),
+	})
+	if KindOf(err) != ErrorKindValidation || !strings.Contains(err.Error(), "fixed_amount must match") || len(m.Calls()) != 0 {
+		t.Fatalf("got %v after %d calls", err, len(m.Calls()))
+	}
+}
+
+func TestNestedParamsAreChecked(t *testing.T) {
+	m := newMockServer(t, okReply(nil))
+	_, err := newTestClient(t, m).Payments.Confirm(ctx(), "pay_1", &ConfirmPaymentParams{PaymentMethod: NewPaymentMethod{
+		Type: NewPaymentMethodTypeCard, Data: CardData{Name: "Ada", Pan: "4242424242424242", Month: "13", Year: "2030"},
+	}})
+	if KindOf(err) != ErrorKindValidation || !strings.Contains(err.Error(), "payment_method.data.month must match") || len(m.Calls()) != 0 {
+		t.Fatalf("got %v after %d calls", err, len(m.Calls()))
+	}
+	if strings.Contains(err.Error(), "4242") {
+		t.Fatalf("the error repeats the card number: %v", err)
+	}
+}
+
+func TestAccountRequirements(t *testing.T) {
+	m := newMockServer(t,
+		okReply([]any{map[string]any{"id": "req_1", "can_submit": false, "effects": []any{map[string]any{"id": "eff_1", "stop": "payments.create"}}}}),
+		okReply(map[string]any{"id": "req_1", "can_submit": true, "documents": []any{map[string]any{"id": "doc_1", "size_bytes": 48213}}}),
+		okReply(map[string]any{"id": "req_1", "status": "pending_review"}),
+	)
+	requirements := newTestClient(t, m).Account.Requirements
+	list, err := requirements.List(ctx(), "acc_1")
+	if err != nil || len(*list) != 1 || (*list)[0].CanSubmit || (*list)[0].Effects[0].Stop != "payments.create" {
+		t.Fatalf("list %+v, %v", list, err)
+	}
+	one, err := requirements.Retrieve(ctx(), "acc_1", "req_1")
+	if err != nil || !one.CanSubmit || one.Documents[0].SizeBytes != 48213 {
+		t.Fatalf("retrieve %+v, %v", one, err)
+	}
+	sent, err := requirements.Submit(ctx(), "acc_1", "req_1")
+	if err != nil || sent.Status != "pending_review" || !strings.HasPrefix(m.Last().Header.Get("Idempotency-Key"), "hsrc_") {
+		t.Fatalf("submit %+v, %v", sent, err)
+	}
+	if _, err := requirements.Submit(ctx(), "acc_1", " "); KindOf(err) != ErrorKindValidation || len(m.Calls()) != 3 {
+		t.Fatalf("an empty id: %v after %d calls", err, len(m.Calls()))
+	}
+}
+
 func TestAPIError(t *testing.T) {
 	rep := errReply(409, "Customer has subscriptions", map[string]any{"code": "customer_has_active_subscriptions"})
 	rep.headers = map[string]string{"X-Request-Id": "req_9"}
@@ -180,7 +260,7 @@ func TestPostIsRetriedWithOneKey(t *testing.T) {
 
 func TestPatchIsSentOnce(t *testing.T) {
 	m := newMockServer(t, errReply(503, "down", nil))
-	if _, err := newTestClient(t, m).Customers.Update(ctx(), "cus_1", &UpdateCustomerParams{Name: Ptr("A")}); err == nil || len(m.Calls()) != 1 {
+	if _, err := newTestClient(t, m).Customers.Update(ctx(), "cus_1", &UpdateCustomerParams{Name: NullableOf("A")}); err == nil || len(m.Calls()) != 1 {
 		t.Fatalf("got %v after %d calls", err, len(m.Calls()))
 	}
 }

@@ -173,7 +173,7 @@ func (p *ListChargesParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListChargesParams) validate() []string {
+func (p ListChargesParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {

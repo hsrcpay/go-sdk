@@ -80,6 +80,9 @@ func (s *DisputesService) updateRequest(disputeID string, params *UpdateDisputeP
 	if params == nil {
 		params = &UpdateDisputeParams{}
 	}
+	if issues := params.validate(); len(issues) > 0 {
+		return nil, &ValidationError{Label: "disputes.update params", Issues: issues}
+	}
 	path, err := pathFor("/v1/disputes/{}", []string{"disputeID"}, disputeID)
 	if err != nil {
 		return nil, err
@@ -361,7 +364,7 @@ func (p *ListDisputesParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListDisputesParams) validate() []string {
+func (p ListDisputesParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {
@@ -390,6 +393,62 @@ type UpdateDisputeParamsEvidence struct {
 	UncategorizedText      *string `json:"uncategorized_text,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p UpdateDisputeParamsEvidence) validate() []string {
+	var issues []string
+	if p.ProductDescription != nil {
+		if utf8.RuneCountInString((*p.ProductDescription)) > 5000 {
+			issues = append(issues, "product_description must have at most 5000 characters")
+		}
+	}
+	if p.CustomerName != nil {
+		if utf8.RuneCountInString((*p.CustomerName)) > 500 {
+			issues = append(issues, "customer_name must have at most 500 characters")
+		}
+	}
+	if p.CustomerEmail != nil {
+		if utf8.RuneCountInString((*p.CustomerEmail)) > 500 {
+			issues = append(issues, "customer_email must have at most 500 characters")
+		}
+	}
+	if p.CustomerCommunication != nil {
+		if utf8.RuneCountInString((*p.CustomerCommunication)) > 5000 {
+			issues = append(issues, "customer_communication must have at most 5000 characters")
+		}
+	}
+	if p.ShippingCarrier != nil {
+		if utf8.RuneCountInString((*p.ShippingCarrier)) > 500 {
+			issues = append(issues, "shipping_carrier must have at most 500 characters")
+		}
+	}
+	if p.ShippingTrackingNumber != nil {
+		if utf8.RuneCountInString((*p.ShippingTrackingNumber)) > 500 {
+			issues = append(issues, "shipping_tracking_number must have at most 500 characters")
+		}
+	}
+	if p.ShippingDate != nil {
+		if utf8.RuneCountInString((*p.ShippingDate)) > 500 {
+			issues = append(issues, "shipping_date must have at most 500 characters")
+		}
+	}
+	if p.RefundPolicy != nil {
+		if utf8.RuneCountInString((*p.RefundPolicy)) > 5000 {
+			issues = append(issues, "refund_policy must have at most 5000 characters")
+		}
+	}
+	if p.CancellationPolicy != nil {
+		if utf8.RuneCountInString((*p.CancellationPolicy)) > 5000 {
+			issues = append(issues, "cancellation_policy must have at most 5000 characters")
+		}
+	}
+	if p.UncategorizedText != nil {
+		if utf8.RuneCountInString((*p.UncategorizedText)) > 5000 {
+			issues = append(issues, "uncategorized_text must have at most 5000 characters")
+		}
+	}
+	return issues
+}
+
 // UpdateDisputeParams is `UpdateDisputeParams`.
 type UpdateDisputeParams struct {
 	AccountID *string                      `json:"-"`
@@ -402,6 +461,15 @@ func (p *UpdateDisputeParams) query() url.Values {
 	q := url.Values{}
 	addQuery(q, "account_id", p.AccountID)
 	return q
+}
+
+// validate checks the documented rules before a request is sent.
+func (p UpdateDisputeParams) validate() []string {
+	var issues []string
+	if p.Evidence != nil {
+		issues = append(issues, nestedIssues("evidence", (*p.Evidence))...)
+	}
+	return issues
 }
 
 // AcceptDisputeParams is `AcceptDisputeParams`.
@@ -432,7 +500,7 @@ func (p *CreateTestDisputeParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateTestDisputeParams) validate() []string {
+func (p CreateTestDisputeParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.PaymentID) < 1 {
 		issues = append(issues, "payment_id must have at least 1 characters")
@@ -466,7 +534,7 @@ func (p *CloseTestDisputeParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CloseTestDisputeParams) validate() []string {
+func (p CloseTestDisputeParams) validate() []string {
 	var issues []string
 	if !p.Outcome.known() {
 		issues = append(issues, "outcome must be one of: won, lost")

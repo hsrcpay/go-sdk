@@ -7,6 +7,7 @@ import (
 	"context"
 	"iter"
 	"net/url"
+	"regexp"
 	"unicode/utf8"
 )
 
@@ -100,6 +101,9 @@ func (s *SubscriptionsService) updateRequest(subscriptionID string, params *Upda
 	if params == nil {
 		return nil, &ValidationError{Label: "subscriptions.update params", Issues: []string{"params is required"}}
 	}
+	if issues := params.validate(); len(issues) > 0 {
+		return nil, &ValidationError{Label: "subscriptions.update params", Issues: issues}
+	}
 	path, err := pathFor("/v1/subscriptions/{}", []string{"subscriptionID"}, subscriptionID)
 	if err != nil {
 		return nil, err
@@ -121,6 +125,9 @@ func (s *SubscriptionsService) Update(ctx context.Context, subscriptionID string
 func (s *SubscriptionsService) cancelRequest(subscriptionID string, params *CancelSubscriptionParams) (*request, error) {
 	if params == nil {
 		return nil, &ValidationError{Label: "subscriptions.cancel params", Issues: []string{"params is required"}}
+	}
+	if issues := params.validate(); len(issues) > 0 {
+		return nil, &ValidationError{Label: "subscriptions.cancel params", Issues: issues}
 	}
 	path, err := pathFor("/v1/subscriptions/{}/cancel", []string{"subscriptionID"}, subscriptionID)
 	if err != nil {
@@ -162,6 +169,9 @@ func (s *SubscriptionsService) Resume(ctx context.Context, subscriptionID string
 func (s *SubscriptionsService) extendTrialRequest(subscriptionID string, params *ExtendTrialSubscriptionParams) (*request, error) {
 	if params == nil {
 		return nil, &ValidationError{Label: "subscriptions.extendTrial params", Issues: []string{"params is required"}}
+	}
+	if issues := params.validate(); len(issues) > 0 {
+		return nil, &ValidationError{Label: "subscriptions.extendTrial params", Issues: issues}
 	}
 	path, err := pathFor("/v1/subscriptions/{}/extend-trial", []string{"subscriptionID"}, subscriptionID)
 	if err != nil {
@@ -625,7 +635,7 @@ func (p *ListSubscriptionsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListSubscriptionsParams) validate() []string {
+func (p ListSubscriptionsParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {
@@ -647,18 +657,36 @@ type CreateSubscriptionParamsItem struct {
 	Metadata Metadata `json:"metadata,omitzero"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CreateSubscriptionParamsItem) validate() []string {
+	var issues []string
+	if utf8.RuneCountInString(p.PriceID) < 1 {
+		issues = append(issues, "price_id must have at least 1 characters")
+	}
+	if p.Quantity != nil {
+		if (*p.Quantity) < 1 {
+			issues = append(issues, "quantity must be at least 1")
+		}
+		if (*p.Quantity) > 9007199254740991 {
+			issues = append(issues, "quantity must be at most 9007199254740991")
+		}
+	}
+	return issues
+}
+
 // CreateSubscriptionParams is `CreateSubscriptionParams`.
 type CreateSubscriptionParams struct {
 	// Account to attach the subscription to.
-	AccountID          *string                                                     `json:"-"`
-	CustomerID         string                                                      `json:"customer_id"`
-	PaymentMethodID    Nullable[string]                                            `json:"payment_method_id,omitzero"`
-	WalletID           Nullable[string]                                            `json:"wallet_id,omitzero"`
-	Currency           Currency                                                    `json:"currency"`
-	Items              []CreateSubscriptionParamsItem                              `json:"items"`
-	Metadata           Metadata                                                    `json:"metadata,omitzero"`
-	TrialPeriodDays    Nullable[int64]                                             `json:"trial_period_days,omitzero"`
-	BillingCycleAnchor Nullable[any]                                               `json:"billing_cycle_anchor,omitzero"`
+	AccountID       *string                        `json:"-"`
+	CustomerID      string                         `json:"customer_id"`
+	PaymentMethodID Nullable[string]               `json:"payment_method_id,omitzero"`
+	WalletID        Nullable[string]               `json:"wallet_id,omitzero"`
+	Currency        Currency                       `json:"currency"`
+	Items           []CreateSubscriptionParamsItem `json:"items"`
+	Metadata        Metadata                       `json:"metadata,omitzero"`
+	TrialPeriodDays Nullable[int64]                `json:"trial_period_days,omitzero"`
+	// ISO-8601 instant renewals are aligned to: in the future, at most one billing interval from now, not with a trial. The first, shorter period is billed pro rata.
+	BillingCycleAnchor Nullable[string]                                            `json:"billing_cycle_anchor,omitzero"`
 	CollectionBehavior Nullable[PendingInvoiceItemInvoiceResultCollectionBehavior] `json:"collection_behavior,omitzero"`
 	DaysUntilDue       Nullable[int64]                                             `json:"days_until_due,omitzero"`
 }
@@ -670,7 +698,7 @@ func (p *CreateSubscriptionParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateSubscriptionParams) validate() []string {
+func (p CreateSubscriptionParams) validate() []string {
 	var issues []string
 	if p.WalletID.Valid {
 		if utf8.RuneCountInString(p.WalletID.Value) < 1 {
@@ -685,6 +713,9 @@ func (p *CreateSubscriptionParams) validate() []string {
 	}
 	if len(p.Items) > 20 {
 		issues = append(issues, "items must have at most 20 items")
+	}
+	for _, item := range p.Items {
+		issues = append(issues, nestedIssues("items items", item)...)
 	}
 	if p.TrialPeriodDays.Valid {
 		if p.TrialPeriodDays.Value <= 0 {
@@ -719,9 +750,40 @@ type UpdateSubscriptionParamsSubscription struct {
 	DaysUntilDue       Nullable[int64]                                             `json:"days_until_due,omitzero"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p UpdateSubscriptionParamsSubscription) validate() []string {
+	var issues []string
+	if p.WalletID.Valid {
+		if utf8.RuneCountInString(p.WalletID.Value) < 1 {
+			issues = append(issues, "wallet_id must have at least 1 characters")
+		}
+	}
+	if p.CollectionBehavior.Valid {
+		if !p.CollectionBehavior.Value.known() {
+			issues = append(issues, "collection_behavior must be one of: auto_charge, email, manual")
+		}
+	}
+	if p.DaysUntilDue.Valid {
+		if p.DaysUntilDue.Value < 0 {
+			issues = append(issues, "days_until_due must be at least 0")
+		}
+		if p.DaysUntilDue.Value > 365 {
+			issues = append(issues, "days_until_due must be at most 365")
+		}
+	}
+	return issues
+}
+
 // UpdateSubscriptionParams is `UpdateSubscriptionParams`.
 type UpdateSubscriptionParams struct {
 	Subscription UpdateSubscriptionParamsSubscription `json:"subscription"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p UpdateSubscriptionParams) validate() []string {
+	var issues []string
+	issues = append(issues, nestedIssues("subscription", p.Subscription)...)
+	return issues
 }
 
 // CancelSubscriptionParamsCancel is `CancelSubscriptionParamsCancel`.
@@ -731,9 +793,27 @@ type CancelSubscriptionParamsCancel struct {
 	Prorate           *bool            `json:"prorate,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CancelSubscriptionParamsCancel) validate() []string {
+	var issues []string
+	if p.CanceledReason.Valid {
+		if utf8.RuneCountInString(p.CanceledReason.Value) > 500 {
+			issues = append(issues, "canceled_reason must have at most 500 characters")
+		}
+	}
+	return issues
+}
+
 // CancelSubscriptionParams is `CancelSubscriptionParams`.
 type CancelSubscriptionParams struct {
 	Cancel CancelSubscriptionParamsCancel `json:"cancel"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CancelSubscriptionParams) validate() []string {
+	var issues []string
+	issues = append(issues, nestedIssues("cancel", p.Cancel)...)
+	return issues
 }
 
 // ExtendTrialSubscriptionParams is `ExtendTrialSubscriptionParams`.
@@ -747,6 +827,15 @@ func (p *ExtendTrialSubscriptionParams) query() url.Values {
 	q := url.Values{}
 	addQuery(q, "account_id", p.AccountID)
 	return q
+}
+
+// validate checks the documented rules before a request is sent.
+func (p ExtendTrialSubscriptionParams) validate() []string {
+	var issues []string
+	if !regexp.MustCompile("^(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+\\-](?:[01][0-9]|2[0-3]):[0-5][0-9])))$").MatchString(p.TrialEndAt) {
+		issues = append(issues, "trial_end_at must match ^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$")
+	}
+	return issues
 }
 
 // RetryPaymentSubscriptionParams is `RetryPaymentSubscriptionParams`.
@@ -858,7 +947,7 @@ type ScheduleSubscriptionChangeParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ScheduleSubscriptionChangeParams) validate() []string {
+func (p ScheduleSubscriptionChangeParams) validate() []string {
 	var issues []string
 	if !p.ChangeType.known() {
 		issues = append(issues, "change_type must be one of: replace_item, add_item, remove_item, quantity_change")
@@ -901,7 +990,7 @@ type PreviewSubscriptionChangeParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *PreviewSubscriptionChangeParams) validate() []string {
+func (p PreviewSubscriptionChangeParams) validate() []string {
 	var issues []string
 	if !p.ChangeType.known() {
 		issues = append(issues, "change_type must be one of: replace_item, add_item, remove_item, quantity_change")
@@ -952,7 +1041,7 @@ type CancelSubscriptionChangeParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CancelSubscriptionChangeParams) validate() []string {
+func (p CancelSubscriptionChangeParams) validate() []string {
 	var issues []string
 	if p.CanceledReason.Valid {
 		if utf8.RuneCountInString(p.CanceledReason.Value) > 500 {
