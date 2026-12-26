@@ -6,7 +6,7 @@ package hsrcpay
 import "encoding/json"
 
 // Version of this SDK, sent in the `User-Agent` header.
-const Version = "1.0.0-rc.3" // x-release-please-version
+const Version = "1.0.0-rc.4" // x-release-please-version
 
 var userAgent = "hsrcpay-go" + "/" + Version
 
