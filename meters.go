@@ -208,6 +208,11 @@ func (s *MeterEventsService) ingestRequest(body any, params *IngestMeterEventsPa
 	if body == nil {
 		return nil, &ValidationError{Label: "meter_events.ingest params", Issues: []string{"body is required"}}
 	}
+	var issues []string
+	issues = append(issues, nestedIssues("body", body)...)
+	if len(issues) > 0 {
+		return nil, &ValidationError{Label: "meter_events.ingest params", Issues: issues}
+	}
 	return &request{method: "POST", path: "/v1/billing/meter-events", query: params.query(), body: body, hasBody: true, idempotent: true}, nil
 }
 
@@ -324,7 +329,7 @@ func (p *ListMetersParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListMetersParams) validate() []string {
+func (p ListMetersParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -361,7 +366,7 @@ func (p *CreateMeterParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateMeterParams) validate() []string {
+func (p CreateMeterParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.EventName) < 1 {
 		issues = append(issues, "event_name must have at least 1 characters")
@@ -369,7 +374,7 @@ func (p *CreateMeterParams) validate() []string {
 	if utf8.RuneCountInString(p.EventName) > 128 {
 		issues = append(issues, "event_name must have at most 128 characters")
 	}
-	if !regexp.MustCompile("^[a-z0-9][a-z0-9_.-]*$").MatchString(p.EventName) {
+	if !regexp.MustCompile("^[a-z0-9][a-z0-9_.\\-]*$").MatchString(p.EventName) {
 		issues = append(issues, "event_name must match ^[a-z0-9][a-z0-9_.-]*$")
 	}
 	if utf8.RuneCountInString(p.DisplayName) < 1 {
@@ -415,7 +420,7 @@ func (p *UpdateMeterParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdateMeterParams) validate() []string {
+func (p UpdateMeterParams) validate() []string {
 	var issues []string
 	if p.DisplayName != nil {
 		if utf8.RuneCountInString((*p.DisplayName)) < 1 {
@@ -503,7 +508,7 @@ func (p *MeterEventSummariesParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *MeterEventSummariesParams) validate() []string {
+func (p MeterEventSummariesParams) validate() []string {
 	var issues []string
 	if p.ValueGroupingWindow != nil {
 		if !(*p.ValueGroupingWindow).known() {
@@ -525,6 +530,18 @@ type MeterEventSummary struct {
 // MeterEventBatch is `MeterEventBatch`.
 type MeterEventBatch struct {
 	Events []any `json:"events"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p MeterEventBatch) validate() []string {
+	var issues []string
+	if len(p.Events) < 1 {
+		issues = append(issues, "events must have at least 1 items")
+	}
+	if len(p.Events) > 500 {
+		issues = append(issues, "events must have at most 500 items")
+	}
+	return issues
 }
 
 // IngestMeterEventsParams is `IngestMeterEventsParams`.

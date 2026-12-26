@@ -160,7 +160,7 @@ func (s *ProductPricesService) deleteRequest(productID string, priceID string) (
 	return &request{method: "DELETE", path: path}, nil
 }
 
-// Delete: System actor only. Only unreferenced, non-default prices can be deleted; archive the rest.
+// Delete: Only unreferenced, non-default prices can be deleted; archive the rest.
 //
 // `DELETE /v1/products/{id}/prices/{price_id}`
 func (s *ProductPricesService) Delete(ctx context.Context, productID string, priceID string, opts ...Option) (*ProductDeleteResult, error) {
@@ -255,7 +255,7 @@ func (p *ListProductPricesParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListProductPricesParams) validate() []string {
+func (p ListProductPricesParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -320,7 +320,7 @@ type CreatePriceParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreatePriceParams) validate() []string {
+func (p CreatePriceParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -351,6 +351,9 @@ func (p *CreatePriceParams) validate() []string {
 	if len(p.Currencies) < 1 {
 		issues = append(issues, "currencies must have at least 1 items")
 	}
+	for _, item := range p.Currencies {
+		issues = append(issues, nestedIssues("currencies items", item)...)
+	}
 	if p.BillingScheme != nil {
 		if !(*p.BillingScheme).known() {
 			issues = append(issues, "billing_scheme must be one of: per_unit, tiered")
@@ -370,6 +373,9 @@ func (p *CreatePriceParams) validate() []string {
 		if !p.TiersMode.Value.known() {
 			issues = append(issues, "tiers_mode must be one of: graduated, volume")
 		}
+	}
+	if p.TransformQuantity.Valid {
+		issues = append(issues, nestedIssues("transform_quantity", p.TransformQuantity.Value)...)
 	}
 	if p.TrialPeriodDays.Valid {
 		if p.TrialPeriodDays.Value < -9007199254740991 {
@@ -398,11 +404,16 @@ type UpdatePriceParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdatePriceParams) validate() []string {
+func (p UpdatePriceParams) validate() []string {
 	var issues []string
 	if p.DefaultCurrency != nil {
 		if !(*p.DefaultCurrency).known() {
 			issues = append(issues, "default_currency must be one of: USD, TRY, EUR, GBP, JPY, CHF, SEK, NOK, DKK, PLN, CAD, MXN, BRL, RUB")
+		}
+	}
+	if p.Currencies != nil {
+		for _, item := range p.Currencies {
+			issues = append(issues, nestedIssues("currencies items", item)...)
 		}
 	}
 	if p.MeterID.Valid {
@@ -419,7 +430,7 @@ type UpdatePriceStatusParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdatePriceStatusParams) validate() []string {
+func (p UpdatePriceStatusParams) validate() []string {
 	var issues []string
 	if !p.Status.known() {
 		issues = append(issues, "status must be one of: active, inactive, archived")
@@ -455,7 +466,7 @@ func (p *ListPricesParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListPricesParams) validate() []string {
+func (p ListPricesParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {

@@ -23,7 +23,7 @@ idempotency.
 - Standard library only: no dependencies.
 
 The client code is generated from the HSRCPay OpenAPI document with
-[sdkgen](https://github.com/hsrcpay/sdk-generator). Coming from `v1.0.0-rc.1` or `rc.2`? See
+[sdkgen](https://github.com/hsrcpay/sdk-generator). Coming from an earlier release candidate? See
 [UPGRADING.md](UPGRADING.md).
 
 ## Install
@@ -101,7 +101,7 @@ client, err := hsrcpay.NewClient("sk_test_...",
 | Catalog | `Products` (`.Prices`, `.Features`), `Prices`, `Features`, `Entitlements` |
 | Checkout | `CheckoutSessions`, `PaymentLinks` |
 | Billing | `Subscriptions` (`.Changes`), `Invoices` (`.Lines`), `BillingSettings`, `Meters`, `MeterEvents` |
-| Account | `Account` (`.Settings`, `.Activity`), `Webhooks` (`.Deliveries`), `Reports`, `Search` |
+| Account | `Account` (`.Settings`, `.Activity`, `.Requirements`), `Webhooks` (`.Deliveries`), `Reports`, `Search` |
 
 Methods follow one shape: `Create`, `Retrieve`, `List`, `ListAutoPaging`, `Update`, `Delete`, plus the resource's own
 verbs (`Confirm`, `Capture`, `Refund`, `Expire`, `Finalize`, ...). Every method takes a `context.Context` first and

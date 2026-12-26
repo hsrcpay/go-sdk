@@ -100,6 +100,9 @@ func (s *InvoicesService) updateRequest(invoiceID string, params *UpdateInvoiceP
 	if params == nil {
 		return nil, &ValidationError{Label: "invoices.update params", Issues: []string{"params is required"}}
 	}
+	if issues := params.validate(); len(issues) > 0 {
+		return nil, &ValidationError{Label: "invoices.update params", Issues: issues}
+	}
 	path, err := pathFor("/v1/invoices/{}", []string{"invoiceID"}, invoiceID)
 	if err != nil {
 		return nil, err
@@ -294,6 +297,9 @@ func (s *InvoiceLineItemsService) updateRequest(invoiceID string, lineID string,
 	if params == nil {
 		return nil, &ValidationError{Label: "invoices.lines.update params", Issues: []string{"params is required"}}
 	}
+	if issues := params.validate(); len(issues) > 0 {
+		return nil, &ValidationError{Label: "invoices.lines.update params", Issues: issues}
+	}
 	path, err := pathFor("/v1/invoices/{}/lines/{}", []string{"invoiceID", "lineID"}, invoiceID, lineID)
 	if err != nil {
 		return nil, err
@@ -408,7 +414,7 @@ func (p *ListInvoicesParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListInvoicesParams) validate() []string {
+func (p ListInvoicesParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -430,23 +436,39 @@ func (p *ListInvoicesParams) validate() []string {
 
 // CreateInvoiceParamsLine is `CreateInvoiceParamsLine`.
 type CreateInvoiceParamsLine struct {
-	Type               PendingInvoiceItemInvoiceResultLineType `json:"type"`
-	Description        string                                  `json:"description"`
-	Quantity           Nullable[float64]                       `json:"quantity,omitzero"`
-	QuantityDecimal    Nullable[any]                           `json:"quantity_decimal,omitzero"`
-	UnitAmount         Nullable[any]                           `json:"unit_amount,omitzero"`
-	Amount             any                                     `json:"amount"`
-	Currency           Currency                                `json:"currency"`
-	SubscriptionID     Nullable[string]                        `json:"subscription_id,omitzero"`
-	SubscriptionItemID Nullable[string]                        `json:"subscription_item_id,omitzero"`
-	PriceID            Nullable[string]                        `json:"price_id,omitzero"`
-	PeriodStart        Nullable[any]                           `json:"period_start,omitzero"`
-	PeriodEnd          Nullable[any]                           `json:"period_end,omitzero"`
-	MeterID            Nullable[string]                        `json:"meter_id,omitzero"`
-	UsageQuantity      Nullable[any]                           `json:"usage_quantity,omitzero"`
-	UsagePeriodStart   Nullable[any]                           `json:"usage_period_start,omitzero"`
-	UsagePeriodEnd     Nullable[any]                           `json:"usage_period_end,omitzero"`
-	Metadata           Metadata                                `json:"metadata,omitzero"`
+	Type            PendingInvoiceItemInvoiceResultLineType `json:"type"`
+	Description     string                                  `json:"description"`
+	Quantity        Nullable[float64]                       `json:"quantity,omitzero"`
+	QuantityDecimal Nullable[any]                           `json:"quantity_decimal,omitzero"`
+	// Minor units.
+	UnitAmount Nullable[int64] `json:"unit_amount,omitzero"`
+	// Minor units.
+	Amount             int64            `json:"amount"`
+	Currency           Currency         `json:"currency"`
+	SubscriptionID     Nullable[string] `json:"subscription_id,omitzero"`
+	SubscriptionItemID Nullable[string] `json:"subscription_item_id,omitzero"`
+	PriceID            Nullable[string] `json:"price_id,omitzero"`
+	// ISO-8601 instant. Start of the period the line covers; shown on the invoice.
+	PeriodStart Nullable[string] `json:"period_start,omitzero"`
+	// ISO-8601 instant. End of the period the line covers, not before `period_start`.
+	PeriodEnd        Nullable[string] `json:"period_end,omitzero"`
+	MeterID          Nullable[string] `json:"meter_id,omitzero"`
+	UsageQuantity    Nullable[any]    `json:"usage_quantity,omitzero"`
+	UsagePeriodStart Nullable[any]    `json:"usage_period_start,omitzero"`
+	UsagePeriodEnd   Nullable[any]    `json:"usage_period_end,omitzero"`
+	Metadata         Metadata         `json:"metadata,omitzero"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CreateInvoiceParamsLine) validate() []string {
+	var issues []string
+	if !p.Type.known() {
+		issues = append(issues, "type must be one of: subscription, proration_credit, proration_debit, custom, discount, tax, credit, usage, overage, pending_invoice_items")
+	}
+	if !p.Currency.known() {
+		issues = append(issues, "currency must be one of: USD, TRY, EUR, GBP, JPY, CHF, SEK, NOK, DKK, PLN, CAD, MXN, BRL, RUB")
+	}
+	return issues
 }
 
 // CreateInvoiceParams is `CreateInvoiceParams`.
@@ -457,10 +479,11 @@ type CreateInvoiceParams struct {
 	SubscriptionID Nullable[string]                       `json:"subscription_id,omitzero"`
 	Reason         *PendingInvoiceItemInvoiceResultReason `json:"reason,omitempty"`
 	Currency       Currency                               `json:"currency"`
-	DueAt          Nullable[string]                       `json:"due_at,omitzero"`
-	Description    Nullable[string]                       `json:"description,omitzero"`
-	Metadata       Metadata                               `json:"metadata,omitzero"`
-	Lines          []CreateInvoiceParamsLine              `json:"lines,omitzero"`
+	// ISO-8601 instant the customer pays by; without it the billing settings decide when the invoice is finalized. A past one makes the invoice overdue as soon as it is open. An invoice that is charged automatically cannot be finalized before it.
+	DueAt       Nullable[string]          `json:"due_at,omitzero"`
+	Description Nullable[string]          `json:"description,omitzero"`
+	Metadata    Metadata                  `json:"metadata,omitzero"`
+	Lines       []CreateInvoiceParamsLine `json:"lines,omitzero"`
 }
 
 func (p *CreateInvoiceParams) query() url.Values {
@@ -470,7 +493,7 @@ func (p *CreateInvoiceParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateInvoiceParams) validate() []string {
+func (p CreateInvoiceParams) validate() []string {
 	var issues []string
 	if p.Reason != nil {
 		if !(*p.Reason).known() {
@@ -480,20 +503,44 @@ func (p *CreateInvoiceParams) validate() []string {
 	if !p.Currency.known() {
 		issues = append(issues, "currency must be one of: USD, TRY, EUR, GBP, JPY, CHF, SEK, NOK, DKK, PLN, CAD, MXN, BRL, RUB")
 	}
+	if p.Lines != nil {
+		for _, item := range p.Lines {
+			issues = append(issues, nestedIssues("lines items", item)...)
+		}
+	}
 	return issues
 }
 
 // UpdateInvoiceParamsInvoice is `UpdateInvoiceParamsInvoice`.
 type UpdateInvoiceParamsInvoice struct {
+	// ISO-8601 instant the customer pays by; without it the billing settings decide when the invoice is finalized. A past one makes the invoice overdue as soon as it is open. An invoice that is charged automatically cannot be finalized before it.
 	DueAt              Nullable[string]                                            `json:"due_at,omitzero"`
 	Description        Nullable[string]                                            `json:"description,omitzero"`
 	CollectionBehavior Nullable[PendingInvoiceItemInvoiceResultCollectionBehavior] `json:"collection_behavior,omitzero"`
 	Metadata           Metadata                                                    `json:"metadata,omitzero"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p UpdateInvoiceParamsInvoice) validate() []string {
+	var issues []string
+	if p.CollectionBehavior.Valid {
+		if !p.CollectionBehavior.Value.known() {
+			issues = append(issues, "collection_behavior must be one of: auto_charge, email, manual")
+		}
+	}
+	return issues
+}
+
 // UpdateInvoiceParams is `UpdateInvoiceParams`.
 type UpdateInvoiceParams struct {
 	Invoice UpdateInvoiceParamsInvoice `json:"invoice"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p UpdateInvoiceParams) validate() []string {
+	var issues []string
+	issues = append(issues, nestedIssues("invoice", p.Invoice)...)
+	return issues
 }
 
 // PayInvoiceParams is `PayInvoiceParams`.
@@ -510,7 +557,7 @@ func (p *PayInvoiceParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *PayInvoiceParams) validate() []string {
+func (p PayInvoiceParams) validate() []string {
 	var issues []string
 	if p.WalletID != nil {
 		if utf8.RuneCountInString((*p.WalletID)) < 1 {
@@ -560,23 +607,43 @@ type InvoiceSummaryResultCurrency struct {
 
 // UpdateInvoiceLineItemParamsLine is `UpdateInvoiceLineItemParamsLine`.
 type UpdateInvoiceLineItemParamsLine struct {
-	Type               *PendingInvoiceItemInvoiceResultLineType `json:"type,omitempty"`
-	Description        *string                                  `json:"description,omitempty"`
-	Quantity           Nullable[float64]                        `json:"quantity,omitzero"`
-	QuantityDecimal    Nullable[any]                            `json:"quantity_decimal,omitzero"`
-	UnitAmount         Nullable[any]                            `json:"unit_amount,omitzero"`
-	Amount             any                                      `json:"amount,omitzero"`
-	Currency           *Currency                                `json:"currency,omitempty"`
-	SubscriptionID     Nullable[string]                         `json:"subscription_id,omitzero"`
-	SubscriptionItemID Nullable[string]                         `json:"subscription_item_id,omitzero"`
-	PriceID            Nullable[string]                         `json:"price_id,omitzero"`
-	PeriodStart        Nullable[any]                            `json:"period_start,omitzero"`
-	PeriodEnd          Nullable[any]                            `json:"period_end,omitzero"`
-	MeterID            Nullable[string]                         `json:"meter_id,omitzero"`
-	UsageQuantity      Nullable[any]                            `json:"usage_quantity,omitzero"`
-	UsagePeriodStart   Nullable[any]                            `json:"usage_period_start,omitzero"`
-	UsagePeriodEnd     Nullable[any]                            `json:"usage_period_end,omitzero"`
-	Metadata           Metadata                                 `json:"metadata,omitzero"`
+	Type            *PendingInvoiceItemInvoiceResultLineType `json:"type,omitempty"`
+	Description     *string                                  `json:"description,omitempty"`
+	Quantity        Nullable[float64]                        `json:"quantity,omitzero"`
+	QuantityDecimal Nullable[any]                            `json:"quantity_decimal,omitzero"`
+	// Minor units.
+	UnitAmount Nullable[int64] `json:"unit_amount,omitzero"`
+	// Minor units.
+	Amount             *int64           `json:"amount,omitempty"`
+	Currency           *Currency        `json:"currency,omitempty"`
+	SubscriptionID     Nullable[string] `json:"subscription_id,omitzero"`
+	SubscriptionItemID Nullable[string] `json:"subscription_item_id,omitzero"`
+	PriceID            Nullable[string] `json:"price_id,omitzero"`
+	// ISO-8601 instant. Start of the period the line covers; shown on the invoice.
+	PeriodStart Nullable[string] `json:"period_start,omitzero"`
+	// ISO-8601 instant. End of the period the line covers, not before `period_start`.
+	PeriodEnd        Nullable[string] `json:"period_end,omitzero"`
+	MeterID          Nullable[string] `json:"meter_id,omitzero"`
+	UsageQuantity    Nullable[any]    `json:"usage_quantity,omitzero"`
+	UsagePeriodStart Nullable[any]    `json:"usage_period_start,omitzero"`
+	UsagePeriodEnd   Nullable[any]    `json:"usage_period_end,omitzero"`
+	Metadata         Metadata         `json:"metadata,omitzero"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p UpdateInvoiceLineItemParamsLine) validate() []string {
+	var issues []string
+	if p.Type != nil {
+		if !(*p.Type).known() {
+			issues = append(issues, "type must be one of: subscription, proration_credit, proration_debit, custom, discount, tax, credit, usage, overage, pending_invoice_items")
+		}
+	}
+	if p.Currency != nil {
+		if !(*p.Currency).known() {
+			issues = append(issues, "currency must be one of: USD, TRY, EUR, GBP, JPY, CHF, SEK, NOK, DKK, PLN, CAD, MXN, BRL, RUB")
+		}
+	}
+	return issues
 }
 
 // UpdateInvoiceLineItemParams is `UpdateInvoiceLineItemParams`.
@@ -584,24 +651,35 @@ type UpdateInvoiceLineItemParams struct {
 	Line UpdateInvoiceLineItemParamsLine `json:"line"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p UpdateInvoiceLineItemParams) validate() []string {
+	var issues []string
+	issues = append(issues, nestedIssues("line", p.Line)...)
+	return issues
+}
+
 // AddInvoiceLineItemParams is `AddInvoiceLineItemParams`.
 type AddInvoiceLineItemParams struct {
-	Type               PendingInvoiceItemInvoiceResultLineType `json:"type"`
-	Description        string                                  `json:"description"`
-	Quantity           *float64                                `json:"quantity,omitempty"`
-	UnitAmount         Nullable[any]                           `json:"unit_amount,omitzero"`
-	Amount             any                                     `json:"amount"`
-	Currency           Currency                                `json:"currency"`
-	SubscriptionID     Nullable[string]                        `json:"subscription_id,omitzero"`
-	SubscriptionItemID Nullable[string]                        `json:"subscription_item_id,omitzero"`
-	PriceID            Nullable[string]                        `json:"price_id,omitzero"`
-	PeriodStart        Nullable[any]                           `json:"period_start,omitzero"`
-	PeriodEnd          Nullable[any]                           `json:"period_end,omitzero"`
-	Metadata           Metadata                                `json:"metadata,omitzero"`
+	Type        PendingInvoiceItemInvoiceResultLineType `json:"type"`
+	Description string                                  `json:"description"`
+	Quantity    *float64                                `json:"quantity,omitempty"`
+	// Minor units.
+	UnitAmount Nullable[int64] `json:"unit_amount,omitzero"`
+	// Minor units.
+	Amount             int64            `json:"amount"`
+	Currency           Currency         `json:"currency"`
+	SubscriptionID     Nullable[string] `json:"subscription_id,omitzero"`
+	SubscriptionItemID Nullable[string] `json:"subscription_item_id,omitzero"`
+	PriceID            Nullable[string] `json:"price_id,omitzero"`
+	// ISO-8601 instant. Start of the period the line covers; shown on the invoice.
+	PeriodStart Nullable[string] `json:"period_start,omitzero"`
+	// ISO-8601 instant. End of the period the line covers, not before `period_start`.
+	PeriodEnd Nullable[string] `json:"period_end,omitzero"`
+	Metadata  Metadata         `json:"metadata,omitzero"`
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *AddInvoiceLineItemParams) validate() []string {
+func (p AddInvoiceLineItemParams) validate() []string {
 	var issues []string
 	if !p.Type.known() {
 		issues = append(issues, "type must be one of: subscription, proration_credit, proration_debit, custom, discount, tax, credit, usage, overage, pending_invoice_items")

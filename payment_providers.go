@@ -80,16 +80,16 @@ func (s *PaymentProvidersService) Retrieve(ctx context.Context, paymentProviderI
 }
 
 // Same as `account_id`: `true` sandbox providers only, `false` production only. Not with `account_id`.
-type RetrievePaymentProviderParamsSandboxMode string
+type BooleanText string
 
-// Values of RetrievePaymentProviderParamsSandboxMode. The API can add values; compare with these constants.
+// Values of BooleanText. The API can add values; compare with these constants.
 const (
-	RetrievePaymentProviderParamsSandboxModeTrue  RetrievePaymentProviderParamsSandboxMode = "true"
-	RetrievePaymentProviderParamsSandboxModeFalse RetrievePaymentProviderParamsSandboxMode = "false"
+	BooleanTextTrue  BooleanText = "true"
+	BooleanTextFalse BooleanText = "false"
 )
 
 // known reports whether v is one of the values this SDK knows.
-func (v RetrievePaymentProviderParamsSandboxMode) known() bool {
+func (v BooleanText) known() bool {
 	switch v {
 	case "true", "false":
 		return true
@@ -120,7 +120,7 @@ type RetrievePaymentProviderParams struct {
 	// Preferred. Providers of the account's mode (a test account is sandbox). Not with `sandbox_mode`.
 	AccountID *string `json:"-"`
 	// Same as `account_id`: `true` sandbox providers only, `false` production only. Not with `account_id`.
-	SandboxMode *RetrievePaymentProviderParamsSandboxMode `json:"-"`
+	SandboxMode *BooleanText `json:"-"`
 }
 
 func (p *RetrievePaymentProviderParams) query() url.Values {
@@ -131,7 +131,7 @@ func (p *RetrievePaymentProviderParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *RetrievePaymentProviderParams) validate() []string {
+func (p RetrievePaymentProviderParams) validate() []string {
 	var issues []string
 	if p.SandboxMode != nil {
 		if !(*p.SandboxMode).known() {
@@ -185,7 +185,7 @@ type ListPaymentProvidersParams struct {
 	// Preferred. Providers of the account's mode (a test account is sandbox). Not with `sandbox_mode`.
 	AccountID *string `json:"-"`
 	// Same as `account_id`: `true` sandbox providers only, `false` production only. Not with `account_id`.
-	SandboxMode *RetrievePaymentProviderParamsSandboxMode `json:"-"`
+	SandboxMode *BooleanText `json:"-"`
 	// Matches identifier, name, family and method keys.
 	Query      *string                                   `json:"-"`
 	MethodKind *CreatePaymentParamsPreferencesMethodKind `json:"-"`
@@ -211,7 +211,7 @@ func (p *ListPaymentProvidersParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListPaymentProvidersParams) validate() []string {
+func (p ListPaymentProvidersParams) validate() []string {
 	var issues []string
 	if p.SandboxMode != nil {
 		if !(*p.SandboxMode).known() {

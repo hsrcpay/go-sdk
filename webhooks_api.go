@@ -243,7 +243,7 @@ type WebhookStats struct {
 type ListWebhooksParams struct {
 	AccountID *string `json:"-"`
 	// `true` adds `stats`: the success rate of the last 24 hours and the failed deliveries waiting for a retry.
-	IncludeStats *string `json:"-"`
+	IncludeStats *bool `json:"-"`
 }
 
 func (p *ListWebhooksParams) query() url.Values {
@@ -334,7 +334,7 @@ func (p *ListWebhookDeliveriesParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListWebhookDeliveriesParams) validate() []string {
+func (p ListWebhookDeliveriesParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {

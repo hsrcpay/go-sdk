@@ -195,7 +195,7 @@ func (p *ListRefundsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListRefundsParams) validate() []string {
+func (p ListRefundsParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {

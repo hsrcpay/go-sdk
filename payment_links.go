@@ -7,6 +7,7 @@ import (
 	"context"
 	"iter"
 	"net/url"
+	"regexp"
 	"unicode/utf8"
 )
 
@@ -108,7 +109,7 @@ func (s *PaymentLinksService) updateRequest(paymentLinkID string, params *Update
 	return &request{method: "PATCH", path: path, body: params, hasBody: true, noRetry: true}, nil
 }
 
-// Update: Patch payment link fields. All fields are optional.
+// Update: Patch payment link fields. A field left out keeps its value. `null` in `customer_input_min` or `customer_input_max` removes that limit; a `CUSTOMER_INPUT` link keeps at least one of them.
 //
 // `PATCH /v1/payment-links/{id}`
 func (s *PaymentLinksService) Update(ctx context.Context, paymentLinkID string, params *UpdatePaymentLinkParams, opts ...Option) (*PaymentLink, error) {
@@ -293,7 +294,7 @@ func (p *ListPaymentLinksParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListPaymentLinksParams) validate() []string {
+func (p ListPaymentLinksParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {
@@ -310,21 +311,26 @@ func (p *ListPaymentLinksParams) validate() []string {
 
 // CreatePaymentLinkParams is `CreatePaymentLinkParams`.
 type CreatePaymentLinkParams struct {
-	AccountID              *string                             `json:"-"`
-	Name                   string                              `json:"name"`
-	Currency               Currency                            `json:"currency"`
-	AmountMode             CheckoutSessionAmountMode           `json:"amount_mode"`
-	FixedAmount            any                                 `json:"fixed_amount,omitzero"`
-	CustomerInputMin       any                                 `json:"customer_input_min,omitzero"`
-	CustomerInputMax       any                                 `json:"customer_input_max,omitzero"`
-	CustomerInputPreset    any                                 `json:"customer_input_preset,omitzero"`
+	AccountID  *string                   `json:"-"`
+	Name       string                    `json:"name"`
+	Currency   Currency                  `json:"currency"`
+	AmountMode CheckoutSessionAmountMode `json:"amount_mode"`
+	// Minor units as a string of digits, greater than 0, e.g. "1000".
+	FixedAmount *string `json:"fixed_amount,omitempty"`
+	// Minor units as a string of digits, e.g. "1000".
+	CustomerInputMin *string `json:"customer_input_min,omitempty"`
+	// Minor units as a string of digits, greater than 0, e.g. "1000".
+	CustomerInputMax *string `json:"customer_input_max,omitempty"`
+	// Minor units as a string of digits, greater than 0, e.g. "1000".
+	CustomerInputPreset    *string                             `json:"customer_input_preset,omitempty"`
 	CollectAddress         *CheckoutSessionCollectAddress      `json:"collect_address,omitempty"`
 	CollectPhone           *bool                               `json:"collect_phone,omitempty"`
 	AfterCompletionType    *CheckoutSessionAfterCompletionType `json:"after_completion_type,omitempty"`
 	AfterCompletionURL     *string                             `json:"after_completion_url,omitempty"`
 	AfterCompletionMessage *string                             `json:"after_completion_message,omitempty"`
-	ExpiresAt              Nullable[string]                    `json:"expires_at,omitzero"`
-	Metadata               Metadata                            `json:"metadata,omitzero"`
+	// ISO-8601 instant in UTC (`Z`), in the future.
+	ExpiresAt Nullable[string] `json:"expires_at,omitzero"`
+	Metadata  Metadata         `json:"metadata,omitzero"`
 }
 
 func (p *CreatePaymentLinkParams) query() url.Values {
@@ -334,7 +340,7 @@ func (p *CreatePaymentLinkParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreatePaymentLinkParams) validate() []string {
+func (p CreatePaymentLinkParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.Name) < 1 {
 		issues = append(issues, "name must have at least 1 characters")
@@ -347,6 +353,26 @@ func (p *CreatePaymentLinkParams) validate() []string {
 	}
 	if !p.AmountMode.known() {
 		issues = append(issues, "amount_mode must be one of: FIXED, CUSTOMER_INPUT, LINE_ITEMS")
+	}
+	if p.FixedAmount != nil {
+		if !regexp.MustCompile("^[0-9]+$").MatchString((*p.FixedAmount)) {
+			issues = append(issues, "fixed_amount must match ^\\d+$")
+		}
+	}
+	if p.CustomerInputMin != nil {
+		if !regexp.MustCompile("^[0-9]+$").MatchString((*p.CustomerInputMin)) {
+			issues = append(issues, "customer_input_min must match ^\\d+$")
+		}
+	}
+	if p.CustomerInputMax != nil {
+		if !regexp.MustCompile("^[0-9]+$").MatchString((*p.CustomerInputMax)) {
+			issues = append(issues, "customer_input_max must match ^\\d+$")
+		}
+	}
+	if p.CustomerInputPreset != nil {
+		if !regexp.MustCompile("^[0-9]+$").MatchString((*p.CustomerInputPreset)) {
+			issues = append(issues, "customer_input_preset must match ^\\d+$")
+		}
 	}
 	if p.CollectAddress != nil {
 		if !(*p.CollectAddress).known() {
@@ -363,25 +389,30 @@ func (p *CreatePaymentLinkParams) validate() []string {
 
 // UpdatePaymentLinkParams is `UpdatePaymentLinkParams`.
 type UpdatePaymentLinkParams struct {
-	Name                   *string                             `json:"name,omitempty"`
-	Status                 *UpdatePaymentLinkParamsStatus      `json:"status,omitempty"`
-	Currency               *Currency                           `json:"currency,omitempty"`
-	AmountMode             *CheckoutSessionAmountMode          `json:"amount_mode,omitempty"`
-	FixedAmount            any                                 `json:"fixed_amount,omitzero"`
-	CustomerInputMin       any                                 `json:"customer_input_min,omitzero"`
-	CustomerInputMax       any                                 `json:"customer_input_max,omitzero"`
-	CustomerInputPreset    any                                 `json:"customer_input_preset,omitzero"`
+	Name       *string                        `json:"name,omitempty"`
+	Status     *UpdatePaymentLinkParamsStatus `json:"status,omitempty"`
+	Currency   *Currency                      `json:"currency,omitempty"`
+	AmountMode *CheckoutSessionAmountMode     `json:"amount_mode,omitempty"`
+	// Minor units as a string of digits, greater than 0, e.g. "1000".
+	FixedAmount *string `json:"fixed_amount,omitempty"`
+	// Minor units as a string of digits, e.g. "1000".
+	CustomerInputMin Nullable[string] `json:"customer_input_min,omitzero"`
+	// Minor units as a string of digits, greater than 0, e.g. "1000".
+	CustomerInputMax Nullable[string] `json:"customer_input_max,omitzero"`
+	// Minor units as a string of digits, greater than 0, e.g. "1000".
+	CustomerInputPreset    *string                             `json:"customer_input_preset,omitempty"`
 	CollectAddress         *CheckoutSessionCollectAddress      `json:"collect_address,omitempty"`
 	AfterCompletionType    *CheckoutSessionAfterCompletionType `json:"after_completion_type,omitempty"`
 	AfterCompletionURL     Nullable[string]                    `json:"after_completion_url,omitzero"`
 	AfterCompletionMessage Nullable[string]                    `json:"after_completion_message,omitzero"`
-	ExpiresAt              Nullable[string]                    `json:"expires_at,omitzero"`
-	Metadata               Metadata                            `json:"metadata,omitzero"`
-	CollectPhone           *bool                               `json:"collect_phone,omitempty"`
+	// ISO-8601 instant in UTC (`Z`), in the future.
+	ExpiresAt    Nullable[string] `json:"expires_at,omitzero"`
+	Metadata     Metadata         `json:"metadata,omitzero"`
+	CollectPhone *bool            `json:"collect_phone,omitempty"`
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdatePaymentLinkParams) validate() []string {
+func (p UpdatePaymentLinkParams) validate() []string {
 	var issues []string
 	if p.Name != nil {
 		if utf8.RuneCountInString((*p.Name)) < 1 {
@@ -406,6 +437,26 @@ func (p *UpdatePaymentLinkParams) validate() []string {
 			issues = append(issues, "amount_mode must be one of: FIXED, CUSTOMER_INPUT, LINE_ITEMS")
 		}
 	}
+	if p.FixedAmount != nil {
+		if !regexp.MustCompile("^[0-9]+$").MatchString((*p.FixedAmount)) {
+			issues = append(issues, "fixed_amount must match ^\\d+$")
+		}
+	}
+	if p.CustomerInputMin.Valid {
+		if !regexp.MustCompile("^[0-9]+$").MatchString(p.CustomerInputMin.Value) {
+			issues = append(issues, "customer_input_min must match ^\\d+$")
+		}
+	}
+	if p.CustomerInputMax.Valid {
+		if !regexp.MustCompile("^[0-9]+$").MatchString(p.CustomerInputMax.Value) {
+			issues = append(issues, "customer_input_max must match ^\\d+$")
+		}
+	}
+	if p.CustomerInputPreset != nil {
+		if !regexp.MustCompile("^[0-9]+$").MatchString((*p.CustomerInputPreset)) {
+			issues = append(issues, "customer_input_preset must match ^\\d+$")
+		}
+	}
 	if p.CollectAddress != nil {
 		if !(*p.CollectAddress).known() {
 			issues = append(issues, "collect_address must be one of: NONE, BILLING, BOTH")
@@ -421,7 +472,7 @@ func (p *UpdatePaymentLinkParams) validate() []string {
 
 // OpenPaymentLinkParams is `OpenPaymentLinkParams`.
 type OpenPaymentLinkParams struct {
-	// Hosted checkout app origin (e.g. http://localhost:3065). Optional when backend CHECKOUT_SESSION_URL is set.
+	// Origin of the hosted checkout app to build the checkout link with. Leave out to use the default checkout.
 	CheckoutBaseURL *string `json:"checkout_base_url,omitempty"`
 }
 

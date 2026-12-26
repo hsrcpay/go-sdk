@@ -129,13 +129,14 @@ func (p *SetProductFeatureParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *SetProductFeatureParams) validate() []string {
+func (p SetProductFeatureParams) validate() []string {
 	var issues []string
 	if p.PriceID.Valid {
 		if utf8.RuneCountInString(p.PriceID.Value) < 1 {
 			issues = append(issues, "price_id must have at least 1 characters")
 		}
 	}
+	issues = append(issues, nestedIssues("value", p.Value)...)
 	return issues
 }
 
@@ -153,7 +154,7 @@ func (p *RemoveProductFeatureParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *RemoveProductFeatureParams) validate() []string {
+func (p RemoveProductFeatureParams) validate() []string {
 	var issues []string
 	if p.PriceID != nil {
 		if utf8.RuneCountInString((*p.PriceID)) < 1 {

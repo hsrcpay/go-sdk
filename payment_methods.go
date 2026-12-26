@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"iter"
 	"net/url"
+	"unicode/utf8"
 )
 
 // PaymentMethodsService is the `payment_methods` API.
@@ -76,6 +77,11 @@ func (s *PaymentMethodsService) Retrieve(ctx context.Context, paymentMethodID st
 func (s *PaymentMethodsService) createRequest(body CreatePaymentMethodParams) (*request, error) {
 	if body == nil {
 		return nil, &ValidationError{Label: "payment_methods.create params", Issues: []string{"body is required"}}
+	}
+	var issues []string
+	issues = append(issues, nestedIssues("body", body)...)
+	if len(issues) > 0 {
+		return nil, &ValidationError{Label: "payment_methods.create params", Issues: issues}
 	}
 	return &request{method: "POST", path: "/v1/payment-methods", body: body, hasBody: true, idempotent: true}, nil
 }
@@ -204,7 +210,7 @@ func (p *ListPaymentMethodsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListPaymentMethodsParams) validate() []string {
+func (p ListPaymentMethodsParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {
@@ -234,6 +240,25 @@ type CreatePaymentMethodParamsWallet struct {
 	Cashtag *string `json:"cashtag,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CreatePaymentMethodParamsWallet) validate() []string {
+	var issues []string
+	if !p.Brand.known() {
+		issues = append(issues, "brand must be one of: cash_app_pay, papara, paypal")
+	}
+	if p.Handle != nil {
+		if utf8.RuneCountInString((*p.Handle)) > 254 {
+			issues = append(issues, "handle must have at most 254 characters")
+		}
+	}
+	if p.Cashtag != nil {
+		if utf8.RuneCountInString((*p.Cashtag)) > 21 {
+			issues = append(issues, "cashtag must have at most 21 characters")
+		}
+	}
+	return issues
+}
+
 // MarshalJSON adds the `kind` tag.
 func (p CreatePaymentMethodParamsWallet) MarshalJSON() ([]byte, error) {
 	type plain CreatePaymentMethodParamsWallet
@@ -258,6 +283,34 @@ type CreatePaymentMethodParamsCrypto struct {
 	PayerAddress *string `json:"payer_address,omitempty"`
 	// Where an overpay return or a refund goes.
 	RefundAddress *string `json:"refund_address,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CreatePaymentMethodParamsCrypto) validate() []string {
+	var issues []string
+	if utf8.RuneCountInString(p.Asset) < 1 {
+		issues = append(issues, "asset must have at least 1 characters")
+	}
+	if utf8.RuneCountInString(p.Asset) > 32 {
+		issues = append(issues, "asset must have at most 32 characters")
+	}
+	if utf8.RuneCountInString(p.Network) < 1 {
+		issues = append(issues, "network must have at least 1 characters")
+	}
+	if utf8.RuneCountInString(p.Network) > 32 {
+		issues = append(issues, "network must have at most 32 characters")
+	}
+	if p.PayerAddress != nil {
+		if utf8.RuneCountInString((*p.PayerAddress)) > 128 {
+			issues = append(issues, "payer_address must have at most 128 characters")
+		}
+	}
+	if p.RefundAddress != nil {
+		if utf8.RuneCountInString((*p.RefundAddress)) > 128 {
+			issues = append(issues, "refund_address must have at most 128 characters")
+		}
+	}
+	return issues
 }
 
 // MarshalJSON adds the `kind` tag.

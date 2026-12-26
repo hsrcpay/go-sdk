@@ -21,10 +21,12 @@ type AccountService struct {
 	Branding *AccountBrandingService
 	// CheckoutConfiguration is the `account.checkout_configuration` API.
 	CheckoutConfiguration *CheckoutConfigurationsService
+	// Requirements is the `account.requirements` API.
+	Requirements *AccountRequirementsService
 }
 
 func newAccountService(h *httpClient) *AccountService {
-	return &AccountService{http: h, Settings: newAccountSettingsService(h), Activity: newAccountActivityService(h), Branding: newAccountBrandingService(h), CheckoutConfiguration: newCheckoutConfigurationsService(h)}
+	return &AccountService{http: h, Settings: newAccountSettingsService(h), Activity: newAccountActivityService(h), Branding: newAccountBrandingService(h), CheckoutConfiguration: newCheckoutConfigurationsService(h), Requirements: newAccountRequirementsService(h)}
 }
 
 func (s *AccountService) retrieveRequest(accountID string) (*request, error) {
@@ -63,12 +65,12 @@ func (s *AccountService) updateRequest(accountID string, params *UpdateAccountPa
 // Update: Update account
 //
 // `PUT /v1/accounts/{id}`
-func (s *AccountService) Update(ctx context.Context, accountID string, params *UpdateAccountParams, opts ...Option) (*Account, error) {
+func (s *AccountService) Update(ctx context.Context, accountID string, params *UpdateAccountParams, opts ...Option) (*AccountUpdateResult, error) {
 	r, err := s.updateRequest(accountID, params)
 	if err != nil {
 		return nil, err
 	}
-	return doData[Account](ctx, s.http, r, opts)
+	return doData[AccountUpdateResult](ctx, s.http, r, opts)
 }
 
 func (s *AccountService) deleteRequest(accountID string) (*request, error) {
@@ -308,6 +310,72 @@ func (s *CheckoutConfigurationsService) Reset(ctx context.Context, params *Reset
 	return doData[CheckoutConfiguration](ctx, s.http, r, opts)
 }
 
+// AccountRequirementsService is the `account.requirements` API.
+type AccountRequirementsService struct {
+	http *httpClient
+}
+
+func newAccountRequirementsService(h *httpClient) *AccountRequirementsService {
+	return &AccountRequirementsService{http: h}
+}
+
+func (s *AccountRequirementsService) listRequest(accountID string) (*request, error) {
+	path, err := pathFor("/v1/accounts/{}/requirements", []string{"accountID"}, accountID)
+	if err != nil {
+		return nil, err
+	}
+	return &request{method: "GET", path: path}, nil
+}
+
+// List: What HSRCPay asked of the account, closed requirements included, newest first.
+//
+// `GET /v1/accounts/{id}/requirements`
+func (s *AccountRequirementsService) List(ctx context.Context, accountID string, opts ...Option) (*[]AccountRequirementListResult, error) {
+	r, err := s.listRequest(accountID)
+	if err != nil {
+		return nil, err
+	}
+	return doData[[]AccountRequirementListResult](ctx, s.http, r, opts)
+}
+
+func (s *AccountRequirementsService) retrieveRequest(accountID string, requirementID string) (*request, error) {
+	path, err := pathFor("/v1/accounts/{}/requirements/{}", []string{"accountID", "requirementID"}, accountID, requirementID)
+	if err != nil {
+		return nil, err
+	}
+	return &request{method: "GET", path: path}, nil
+}
+
+// Retrieve: One requirement with the names of the documents already uploaded for it.
+//
+// `GET /v1/accounts/{id}/requirements/{requirement_id}`
+func (s *AccountRequirementsService) Retrieve(ctx context.Context, accountID string, requirementID string, opts ...Option) (*AccountRequirementRetrieveResult, error) {
+	r, err := s.retrieveRequest(accountID, requirementID)
+	if err != nil {
+		return nil, err
+	}
+	return doData[AccountRequirementRetrieveResult](ctx, s.http, r, opts)
+}
+
+func (s *AccountRequirementsService) submitRequest(accountID string, requirementID string) (*request, error) {
+	path, err := pathFor("/v1/accounts/{}/requirements/{}/submit", []string{"accountID", "requirementID"}, accountID, requirementID)
+	if err != nil {
+		return nil, err
+	}
+	return &request{method: "POST", path: path, idempotent: true}, nil
+}
+
+// Submit: Sends the uploaded documents for review (`pending_review`). Effects do not change: what has a date still starts on it until HSRCPay accepts the requirement.
+//
+// `POST /v1/accounts/{id}/requirements/{requirement_id}/submit`
+func (s *AccountRequirementsService) Submit(ctx context.Context, accountID string, requirementID string, opts ...Option) (*AccountRequirement, error) {
+	r, err := s.submitRequest(accountID, requirementID)
+	if err != nil {
+		return nil, err
+	}
+	return doData[AccountRequirement](ctx, s.http, r, opts)
+}
+
 // AccountCountry is one of the `AccountCountry` values.
 type AccountCountry string
 
@@ -321,6 +389,43 @@ const (
 func (v AccountCountry) known() bool {
 	switch v {
 	case "US", "TR":
+		return true
+	}
+	return false
+}
+
+// `restricted`: a requirement stops something of the whole account now. `attention_required`: at least one requirement is not closed. `clear`: none.
+type AccountRequirementsStatus string
+
+// Values of AccountRequirementsStatus. The API can add values; compare with these constants.
+const (
+	AccountRequirementsStatusClear             AccountRequirementsStatus = "clear"
+	AccountRequirementsStatusAttentionRequired AccountRequirementsStatus = "attention_required"
+	AccountRequirementsStatusRestricted        AccountRequirementsStatus = "restricted"
+)
+
+// known reports whether v is one of the values this SDK knows.
+func (v AccountRequirementsStatus) known() bool {
+	switch v {
+	case "clear", "attention_required", "restricted":
+		return true
+	}
+	return false
+}
+
+// AccountPartnerSuspensionLevel is one of the `AccountPartnerSuspensionLevel` values.
+type AccountPartnerSuspensionLevel string
+
+// Values of AccountPartnerSuspensionLevel. The API can add values; compare with these constants.
+const (
+	AccountPartnerSuspensionLevelWorkspace AccountPartnerSuspensionLevel = "workspace"
+	AccountPartnerSuspensionLevelAccount   AccountPartnerSuspensionLevel = "account"
+)
+
+// known reports whether v is one of the values this SDK knows.
+func (v AccountPartnerSuspensionLevel) known() bool {
+	switch v {
+	case "workspace", "account":
 		return true
 	}
 	return false
@@ -459,6 +564,56 @@ type Account struct {
 	CreatedAt               string         `json:"created_at"`
 	UpdatedAt               string         `json:"updated_at"`
 	Object                  string         `json:"object"`
+	// `restricted`: a requirement stops something of the whole account now. `attention_required`: at least one requirement is not closed. `clear`: none.
+	RequirementsStatus AccountRequirementsStatus `json:"requirements_status"`
+	// Requirements that are not accepted or canceled, oldest first.
+	Requirements []AccountRequirement `json:"requirements"`
+	// The partner of the account stopped new payments: of this account, or of its whole workspace. Renewals wait; refunds and payments already running go on. Only the partner or HSRCPay lifts it.
+	PartnerSuspension *AccountPartnerSuspension `json:"partner_suspension,omitempty"`
+}
+
+// AccountRequirement is `AccountRequirement`.
+type AccountRequirement struct {
+	Object       string                     `json:"object"`
+	ID           string                     `json:"id"`
+	AccountID    string                     `json:"account_id"`
+	Kind         string                     `json:"kind"`
+	Kyc          bool                       `json:"kyc"`
+	Subject      *AccountRequirementSubject `json:"subject,omitempty"`
+	Asks         []string                   `json:"asks"`
+	Effects      []AccountRequirementEffect `json:"effects"`
+	Notice       bool                       `json:"notice"`
+	Note         *string                    `json:"note,omitempty"`
+	Status       string                     `json:"status"`
+	DecisionNote *string                    `json:"decision_note,omitempty"`
+	NextEffectAt *string                    `json:"next_effect_at,omitempty"`
+	SubmittedAt  *string                    `json:"submitted_at,omitempty"`
+	DecidedAt    *string                    `json:"decided_at,omitempty"`
+	CreatedAt    string                     `json:"created_at"`
+	UpdatedAt    string                     `json:"updated_at"`
+}
+
+// AccountRequirementSubject is `AccountRequirementSubject`.
+type AccountRequirementSubject struct {
+	Type string `json:"type"`
+	ID   string `json:"id"`
+}
+
+// AccountRequirementEffect is `AccountRequirementEffect`.
+type AccountRequirementEffect struct {
+	ID      string            `json:"id"`
+	Stop    string            `json:"stop"`
+	When    map[string]string `json:"when,omitempty"`
+	From    any               `json:"from"`
+	InForce bool              `json:"in_force"`
+}
+
+// The partner of the account stopped new payments: of this account, or of its whole workspace. Renewals wait; refunds and payments already running go on. Only the partner or HSRCPay lifts it.
+type AccountPartnerSuspension struct {
+	PartnerID string                        `json:"partner_id"`
+	Level     AccountPartnerSuspensionLevel `json:"level"`
+	Reason    string                        `json:"reason"`
+	At        string                        `json:"at"`
 }
 
 // UpdateAccountParams is `UpdateAccountParams`.
@@ -470,7 +625,7 @@ type UpdateAccountParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdateAccountParams) validate() []string {
+func (p UpdateAccountParams) validate() []string {
 	var issues []string
 	if p.Country != nil {
 		if !(*p.Country).known() {
@@ -483,6 +638,22 @@ func (p *UpdateAccountParams) validate() []string {
 		}
 	}
 	return issues
+}
+
+// AccountUpdateResult is `AccountUpdateResult`.
+type AccountUpdateResult struct {
+	ID                      string         `json:"id"`
+	WorkspaceID             *string        `json:"workspace_id,omitempty"`
+	Name                    string         `json:"name"`
+	Country                 AccountCountry `json:"country"`
+	Timezone                string         `json:"timezone"`
+	ProdAccountID           *string        `json:"prod_account_id,omitempty"`
+	Deleted                 bool           `json:"deleted"`
+	Metadata                Metadata       `json:"metadata"`
+	PlatformBillingCurrency string         `json:"platform_billing_currency"`
+	CreatedAt               string         `json:"created_at"`
+	UpdatedAt               string         `json:"updated_at"`
+	Object                  string         `json:"object"`
 }
 
 // AccountSettings is `AccountSettings`.
@@ -543,7 +714,7 @@ func (p *ListSettingsAuditParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListSettingsAuditParams) validate() []string {
+func (p ListSettingsAuditParams) validate() []string {
 	var issues []string
 	if p.Limit != nil {
 		if (*p.Limit) < 1 {
@@ -613,7 +784,7 @@ func (p *ListAccountActivityParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListAccountActivityParams) validate() []string {
+func (p ListAccountActivityParams) validate() []string {
 	var issues []string
 	if p.Action != nil {
 		if utf8.RuneCountInString((*p.Action)) < 1 {
@@ -631,17 +802,17 @@ func (p *ListAccountActivityParams) validate() []string {
 		}
 	}
 	if p.From != nil {
-		if !regexp.MustCompile("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$").MatchString((*p.From)) {
+		if !regexp.MustCompile("^(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+\\-](?:[01][0-9]|2[0-3]):[0-5][0-9])))$").MatchString((*p.From)) {
 			issues = append(issues, "from must match ^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$")
 		}
 	}
 	if p.To != nil {
-		if !regexp.MustCompile("^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$").MatchString((*p.To)) {
+		if !regexp.MustCompile("^(?:(?:[0-9][0-9][2468][048]|[0-9][0-9][13579][26]|[0-9][0-9]0[48]|[02468][048]00|[13579][26]00)-02-29|[0-9]{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|(?:02)-(?:0[1-9]|1[0-9]|2[0-8])))T(?:(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]+)?(?:Z|([+\\-](?:[01][0-9]|2[0-3]):[0-5][0-9])))$").MatchString((*p.To)) {
 			issues = append(issues, "to must match ^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$")
 		}
 	}
 	if p.StartingAfter != nil {
-		if !regexp.MustCompile("^\\d+$").MatchString((*p.StartingAfter)) {
+		if !regexp.MustCompile("^[0-9]+$").MatchString((*p.StartingAfter)) {
 			issues = append(issues, "starting_after must match ^\\d+$")
 		}
 	}
@@ -815,6 +986,27 @@ type CheckoutConfigurationPatchParamsLayout struct {
 	MobileSummary   *CheckoutSessionCheckoutConfigurationLayoutMobileSummary   `json:"mobile_summary,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsLayout) validate() []string {
+	var issues []string
+	if p.Style != nil {
+		if !(*p.Style).known() {
+			issues = append(issues, "style must be one of: two_column, single_column")
+		}
+	}
+	if p.SummaryPosition != nil {
+		if !(*p.SummaryPosition).known() {
+			issues = append(issues, "summary_position must be one of: start, end")
+		}
+	}
+	if p.MobileSummary != nil {
+		if !(*p.MobileSummary).known() {
+			issues = append(issues, "mobile_summary must be one of: expanded, collapsed")
+		}
+	}
+	return issues
+}
+
 // CheckoutConfigurationPatchParamsBrand is `CheckoutConfigurationPatchParamsBrand`.
 type CheckoutConfigurationPatchParamsBrand struct {
 	DisplayName        Nullable[string]                                              `json:"display_name,omitzero"`
@@ -836,12 +1028,139 @@ type CheckoutConfigurationPatchParamsBrand struct {
 	BackgroundImageURL Nullable[string]                                              `json:"background_image_url,omitzero"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsBrand) validate() []string {
+	var issues []string
+	if p.DisplayName.Valid {
+		if utf8.RuneCountInString(p.DisplayName.Value) < 1 {
+			issues = append(issues, "display_name must have at least 1 characters")
+		}
+		if utf8.RuneCountInString(p.DisplayName.Value) > 60 {
+			issues = append(issues, "display_name must have at most 60 characters")
+		}
+	}
+	if p.LogoURL.Valid {
+		if utf8.RuneCountInString(p.LogoURL.Value) > 2048 {
+			issues = append(issues, "logo_url must have at most 2048 characters")
+		}
+	}
+	if p.IconURL.Valid {
+		if utf8.RuneCountInString(p.IconURL.Value) > 2048 {
+			issues = append(issues, "icon_url must have at most 2048 characters")
+		}
+	}
+	if p.LogoPlacement != nil {
+		if !(*p.LogoPlacement).known() {
+			issues = append(issues, "logo_placement must be one of: header, summary")
+		}
+	}
+	if p.LogoSize != nil {
+		if !(*p.LogoSize).known() {
+			issues = append(issues, "logo_size must be one of: sm, md, lg")
+		}
+	}
+	if p.ColorPrimary.Valid {
+		if !regexp.MustCompile("^#[0-9a-f]{6}$").MatchString(p.ColorPrimary.Value) {
+			issues = append(issues, "color_primary must match ^#[0-9a-f]{6}$")
+		}
+	}
+	if p.ColorAccent.Valid {
+		if !regexp.MustCompile("^#[0-9a-f]{6}$").MatchString(p.ColorAccent.Value) {
+			issues = append(issues, "color_accent must match ^#[0-9a-f]{6}$")
+		}
+	}
+	if p.ColorBackground.Valid {
+		if !regexp.MustCompile("^#[0-9a-f]{6}$").MatchString(p.ColorBackground.Value) {
+			issues = append(issues, "color_background must match ^#[0-9a-f]{6}$")
+		}
+	}
+	if p.ColorText.Valid {
+		if !regexp.MustCompile("^#[0-9a-f]{6}$").MatchString(p.ColorText.Value) {
+			issues = append(issues, "color_text must match ^#[0-9a-f]{6}$")
+		}
+	}
+	if p.Theme.Valid {
+		if !p.Theme.Value.known() {
+			issues = append(issues, "theme must be one of: light, dark, auto")
+		}
+	}
+	if p.BorderRadius.Valid {
+		if p.BorderRadius.Value < 0 {
+			issues = append(issues, "border_radius must be at least 0")
+		}
+		if p.BorderRadius.Value > 24 {
+			issues = append(issues, "border_radius must be at most 24")
+		}
+	}
+	if p.FontFamily.Valid {
+		if !p.FontFamily.Value.known() {
+			issues = append(issues, "font_family must be one of: system, inter, roboto, open_sans, lato, poppins, ibm_plex_sans, source_sans_3")
+		}
+	}
+	if p.ButtonStyle != nil {
+		if !(*p.ButtonStyle).known() {
+			issues = append(issues, "button_style must be one of: solid, outline")
+		}
+	}
+	if p.ButtonShape != nil {
+		if !(*p.ButtonShape).known() {
+			issues = append(issues, "button_shape must be one of: rounded, pill, square")
+		}
+	}
+	if p.BackgroundType != nil {
+		if !(*p.BackgroundType).known() {
+			issues = append(issues, "background_type must be one of: solid, image")
+		}
+	}
+	if p.BackgroundImageURL.Valid {
+		if utf8.RuneCountInString(p.BackgroundImageURL.Value) > 2048 {
+			issues = append(issues, "background_image_url must have at most 2048 characters")
+		}
+	}
+	return issues
+}
+
 // CheckoutConfigurationPatchParamsTexts is `CheckoutConfigurationPatchParamsTexts`.
 type CheckoutConfigurationPatchParamsTexts struct {
 	HeaderText     Nullable[string]                                      `json:"header_text,omitzero"`
 	FooterText     Nullable[string]                                      `json:"footer_text,omitzero"`
 	SubmitLabel    *CheckoutSessionCheckoutConfigurationTextsSubmitLabel `json:"submit_label,omitempty"`
 	CancelLinkText Nullable[string]                                      `json:"cancel_link_text,omitzero"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsTexts) validate() []string {
+	var issues []string
+	if p.HeaderText.Valid {
+		if utf8.RuneCountInString(p.HeaderText.Value) < 1 {
+			issues = append(issues, "header_text must have at least 1 characters")
+		}
+		if utf8.RuneCountInString(p.HeaderText.Value) > 120 {
+			issues = append(issues, "header_text must have at most 120 characters")
+		}
+	}
+	if p.FooterText.Valid {
+		if utf8.RuneCountInString(p.FooterText.Value) < 1 {
+			issues = append(issues, "footer_text must have at least 1 characters")
+		}
+		if utf8.RuneCountInString(p.FooterText.Value) > 300 {
+			issues = append(issues, "footer_text must have at most 300 characters")
+		}
+	}
+	if p.SubmitLabel != nil {
+		if !(*p.SubmitLabel).known() {
+			issues = append(issues, "submit_label must be one of: auto, pay, donate, subscribe, book")
+		}
+	}
+	if p.CancelLinkText.Valid {
+		if utf8.RuneCountInString(p.CancelLinkText.Value) < 1 {
+			issues = append(issues, "cancel_link_text must have at least 1 characters")
+		}
+		if utf8.RuneCountInString(p.CancelLinkText.Value) > 40 {
+			issues = append(issues, "cancel_link_text must have at most 40 characters")
+		}
+	}
+	return issues
 }
 
 // CheckoutConfigurationPatchParamsCustomerFields is `CheckoutConfigurationPatchParamsCustomerFields`.
@@ -855,6 +1174,47 @@ type CheckoutConfigurationPatchParamsCustomerFields struct {
 	Company         *CheckoutSessionCheckoutConfigurationCustomerFieldsName  `json:"company,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsCustomerFields) validate() []string {
+	var issues []string
+	if p.Name != nil {
+		if !(*p.Name).known() {
+			issues = append(issues, "name must be one of: hidden, optional, required")
+		}
+	}
+	if p.Email != nil {
+		if !(*p.Email).known() {
+			issues = append(issues, "email must be one of: optional, required")
+		}
+	}
+	if p.Phone != nil {
+		if !(*p.Phone).known() {
+			issues = append(issues, "phone must be one of: hidden, optional, required")
+		}
+	}
+	if p.BillingAddress != nil {
+		if !(*p.BillingAddress).known() {
+			issues = append(issues, "billing_address must be one of: hidden, optional, required")
+		}
+	}
+	if p.ShippingAddress != nil {
+		if !(*p.ShippingAddress).known() {
+			issues = append(issues, "shipping_address must be one of: hidden, optional, required")
+		}
+	}
+	if p.TaxID != nil {
+		if !(*p.TaxID).known() {
+			issues = append(issues, "tax_id must be one of: hidden, optional, required")
+		}
+	}
+	if p.Company != nil {
+		if !(*p.Company).known() {
+			issues = append(issues, "company must be one of: hidden, optional, required")
+		}
+	}
+	return issues
+}
+
 // CheckoutConfigurationPatchParamsCustomField is `CheckoutConfigurationPatchParamsCustomField`.
 type CheckoutConfigurationPatchParamsCustomField struct {
 	Key         string                                              `json:"key"`
@@ -865,10 +1225,60 @@ type CheckoutConfigurationPatchParamsCustomField struct {
 	Options     []CheckoutConfigurationPatchParamsCustomFieldOption `json:"options"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsCustomField) validate() []string {
+	var issues []string
+	if !regexp.MustCompile("^[a-z][a-z0-9_]{0,39}$").MatchString(p.Key) {
+		issues = append(issues, "key must match ^[a-z][a-z0-9_]{0,39}$")
+	}
+	if utf8.RuneCountInString(p.Label) < 1 {
+		issues = append(issues, "label must have at least 1 characters")
+	}
+	if utf8.RuneCountInString(p.Label) > 60 {
+		issues = append(issues, "label must have at most 60 characters")
+	}
+	if !p.Type.known() {
+		issues = append(issues, "type must be one of: text, number, dropdown")
+	}
+	if p.Placeholder != nil {
+		if utf8.RuneCountInString((*p.Placeholder)) < 1 {
+			issues = append(issues, "placeholder must have at least 1 characters")
+		}
+		if utf8.RuneCountInString((*p.Placeholder)) > 80 {
+			issues = append(issues, "placeholder must have at most 80 characters")
+		}
+	}
+	if len(p.Options) > 20 {
+		issues = append(issues, "options must have at most 20 items")
+	}
+	for _, item := range p.Options {
+		issues = append(issues, nestedIssues("options items", item)...)
+	}
+	return issues
+}
+
 // CheckoutConfigurationPatchParamsCustomFieldOption is `CheckoutConfigurationPatchParamsCustomFieldOption`.
 type CheckoutConfigurationPatchParamsCustomFieldOption struct {
 	Value string `json:"value"`
 	Label string `json:"label"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsCustomFieldOption) validate() []string {
+	var issues []string
+	if utf8.RuneCountInString(p.Value) < 1 {
+		issues = append(issues, "value must have at least 1 characters")
+	}
+	if utf8.RuneCountInString(p.Value) > 60 {
+		issues = append(issues, "value must have at most 60 characters")
+	}
+	if utf8.RuneCountInString(p.Label) < 1 {
+		issues = append(issues, "label must have at least 1 characters")
+	}
+	if utf8.RuneCountInString(p.Label) > 60 {
+		issues = append(issues, "label must have at most 60 characters")
+	}
+	return issues
 }
 
 // CheckoutConfigurationPatchParamsConsent is `CheckoutConfigurationPatchParamsConsent`.
@@ -876,6 +1286,25 @@ type CheckoutConfigurationPatchParamsConsent struct {
 	TermsEnabled *bool            `json:"terms_enabled,omitempty"`
 	TermsLabel   Nullable[string] `json:"terms_label,omitzero"`
 	TermsURL     Nullable[string] `json:"terms_url,omitzero"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsConsent) validate() []string {
+	var issues []string
+	if p.TermsLabel.Valid {
+		if utf8.RuneCountInString(p.TermsLabel.Value) < 1 {
+			issues = append(issues, "terms_label must have at least 1 characters")
+		}
+		if utf8.RuneCountInString(p.TermsLabel.Value) > 200 {
+			issues = append(issues, "terms_label must have at most 200 characters")
+		}
+	}
+	if p.TermsURL.Valid {
+		if utf8.RuneCountInString(p.TermsURL.Value) > 2048 {
+			issues = append(issues, "terms_url must have at most 2048 characters")
+		}
+	}
+	return issues
 }
 
 // CheckoutConfigurationPatchParamsPolicies is `CheckoutConfigurationPatchParamsPolicies`.
@@ -886,16 +1315,87 @@ type CheckoutConfigurationPatchParamsPolicies struct {
 	ShowInFooter *bool            `json:"show_in_footer,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsPolicies) validate() []string {
+	var issues []string
+	if p.PrivacyURL.Valid {
+		if utf8.RuneCountInString(p.PrivacyURL.Value) > 2048 {
+			issues = append(issues, "privacy_url must have at most 2048 characters")
+		}
+	}
+	if p.TermsURL.Valid {
+		if utf8.RuneCountInString(p.TermsURL.Value) > 2048 {
+			issues = append(issues, "terms_url must have at most 2048 characters")
+		}
+	}
+	if p.RefundURL.Valid {
+		if utf8.RuneCountInString(p.RefundURL.Value) > 2048 {
+			issues = append(issues, "refund_url must have at most 2048 characters")
+		}
+	}
+	return issues
+}
+
 // CheckoutConfigurationPatchParamsPaymentMethods is `CheckoutConfigurationPatchParamsPaymentMethods`.
 type CheckoutConfigurationPatchParamsPaymentMethods struct {
 	Order  []CreatePaymentParamsPreferencesMethodKind `json:"order,omitzero"`
 	Hidden []CreatePaymentParamsPreferencesMethodKind `json:"hidden,omitzero"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsPaymentMethods) validate() []string {
+	var issues []string
+	if p.Order != nil {
+		if len(p.Order) > 5 {
+			issues = append(issues, "order must have at most 5 items")
+		}
+		for _, item := range p.Order {
+			if !item.known() {
+				issues = append(issues, "order items must be one of: card, wallet, bank_debit, bank_transfer, crypto")
+			}
+		}
+	}
+	if p.Hidden != nil {
+		if len(p.Hidden) > 4 {
+			issues = append(issues, "hidden must have at most 4 items")
+		}
+		for _, item := range p.Hidden {
+			if !item.known() {
+				issues = append(issues, "hidden items must be one of: card, wallet, bank_debit, bank_transfer, crypto")
+			}
+		}
+	}
+	return issues
+}
+
 // CheckoutConfigurationPatchParamsLocale is `CheckoutConfigurationPatchParamsLocale`.
 type CheckoutConfigurationPatchParamsLocale struct {
 	Default *CheckoutSessionCheckoutConfigurationLocaleDefault  `json:"default,omitempty"`
 	Allowed []CheckoutSessionCheckoutConfigurationLocaleAllowed `json:"allowed,omitzero"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsLocale) validate() []string {
+	var issues []string
+	if p.Default != nil {
+		if !(*p.Default).known() {
+			issues = append(issues, "default must be one of: auto, en, tr, de, fr, ru")
+		}
+	}
+	if p.Allowed != nil {
+		if len(p.Allowed) < 1 {
+			issues = append(issues, "allowed must have at least 1 items")
+		}
+		if len(p.Allowed) > 5 {
+			issues = append(issues, "allowed must have at most 5 items")
+		}
+		for _, item := range p.Allowed {
+			if !item.known() {
+				issues = append(issues, "allowed items must be one of: en, tr, de, fr, ru")
+			}
+		}
+	}
+	return issues
 }
 
 // CheckoutConfigurationPatchParamsSummary is `CheckoutConfigurationPatchParamsSummary`.
@@ -914,9 +1414,50 @@ type CheckoutConfigurationPatchParamsCompletion struct {
 	RedirectDelaySeconds *int64                                                   `json:"redirect_delay_seconds,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsCompletion) validate() []string {
+	var issues []string
+	if p.Behaviour != nil {
+		if !(*p.Behaviour).known() {
+			issues = append(issues, "behaviour must be one of: redirect, message")
+		}
+	}
+	if p.Message.Valid {
+		if utf8.RuneCountInString(p.Message.Value) < 1 {
+			issues = append(issues, "message must have at least 1 characters")
+		}
+		if utf8.RuneCountInString(p.Message.Value) > 500 {
+			issues = append(issues, "message must have at most 500 characters")
+		}
+	}
+	if p.RedirectDelaySeconds != nil {
+		if (*p.RedirectDelaySeconds) < 0 {
+			issues = append(issues, "redirect_delay_seconds must be at least 0")
+		}
+		if (*p.RedirectDelaySeconds) > 30 {
+			issues = append(issues, "redirect_delay_seconds must be at most 30")
+		}
+	}
+	return issues
+}
+
 // CheckoutConfigurationPatchParamsSession is `CheckoutConfigurationPatchParamsSession`.
 type CheckoutConfigurationPatchParamsSession struct {
 	ExpiryMinutes *int64 `json:"expiry_minutes,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsSession) validate() []string {
+	var issues []string
+	if p.ExpiryMinutes != nil {
+		if (*p.ExpiryMinutes) < 5 {
+			issues = append(issues, "expiry_minutes must be at least 5")
+		}
+		if (*p.ExpiryMinutes) > 1440 {
+			issues = append(issues, "expiry_minutes must be at most 1440")
+		}
+	}
+	return issues
 }
 
 // CheckoutConfigurationPatchParamsSupport is `CheckoutConfigurationPatchParamsSupport`.
@@ -925,6 +1466,33 @@ type CheckoutConfigurationPatchParamsSupport struct {
 	Email Nullable[string] `json:"email,omitzero"`
 	URL   Nullable[string] `json:"url,omitzero"`
 	Phone Nullable[string] `json:"phone,omitzero"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CheckoutConfigurationPatchParamsSupport) validate() []string {
+	var issues []string
+	if p.Email.Valid {
+		if utf8.RuneCountInString(p.Email.Value) > 254 {
+			issues = append(issues, "email must have at most 254 characters")
+		}
+		if !regexp.MustCompile("^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+\\-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$").MatchString(p.Email.Value) {
+			issues = append(issues, "email must match ^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$")
+		}
+	}
+	if p.URL.Valid {
+		if utf8.RuneCountInString(p.URL.Value) > 2048 {
+			issues = append(issues, "url must have at most 2048 characters")
+		}
+	}
+	if p.Phone.Valid {
+		if utf8.RuneCountInString(p.Phone.Value) < 1 {
+			issues = append(issues, "phone must have at least 1 characters")
+		}
+		if utf8.RuneCountInString(p.Phone.Value) > 32 {
+			issues = append(issues, "phone must have at most 32 characters")
+		}
+	}
+	return issues
 }
 
 // CheckoutConfigurationPatchParams is `CheckoutConfigurationPatchParams`.
@@ -955,12 +1523,48 @@ func (p *CheckoutConfigurationPatchParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CheckoutConfigurationPatchParams) validate() []string {
+func (p CheckoutConfigurationPatchParams) validate() []string {
 	var issues []string
+	if p.Layout != nil {
+		issues = append(issues, nestedIssues("layout", (*p.Layout))...)
+	}
+	if p.Brand != nil {
+		issues = append(issues, nestedIssues("brand", (*p.Brand))...)
+	}
+	if p.Texts != nil {
+		issues = append(issues, nestedIssues("texts", (*p.Texts))...)
+	}
+	if p.CustomerFields != nil {
+		issues = append(issues, nestedIssues("customer_fields", (*p.CustomerFields))...)
+	}
 	if p.CustomFields != nil {
 		if len(p.CustomFields) > 3 {
 			issues = append(issues, "custom_fields must have at most 3 items")
 		}
+		for _, item := range p.CustomFields {
+			issues = append(issues, nestedIssues("custom_fields items", item)...)
+		}
+	}
+	if p.Consent != nil {
+		issues = append(issues, nestedIssues("consent", (*p.Consent))...)
+	}
+	if p.Policies != nil {
+		issues = append(issues, nestedIssues("policies", (*p.Policies))...)
+	}
+	if p.PaymentMethods != nil {
+		issues = append(issues, nestedIssues("payment_methods", (*p.PaymentMethods))...)
+	}
+	if p.Locale != nil {
+		issues = append(issues, nestedIssues("locale", (*p.Locale))...)
+	}
+	if p.Completion != nil {
+		issues = append(issues, nestedIssues("completion", (*p.Completion))...)
+	}
+	if p.Session != nil {
+		issues = append(issues, nestedIssues("session", (*p.Session))...)
+	}
+	if p.Support != nil {
+		issues = append(issues, nestedIssues("support", (*p.Support))...)
 	}
 	if p.ExpectedVersion != nil {
 		if (*p.ExpectedVersion) < 0 {
@@ -983,4 +1587,61 @@ func (p *ResetCheckoutConfigurationParams) query() url.Values {
 	q := url.Values{}
 	addQuery(q, "account_id", p.AccountID)
 	return q
+}
+
+// AccountRequirementRetrieveResult is `AccountRequirementRetrieveResult`.
+type AccountRequirementRetrieveResult struct {
+	Object       string                     `json:"object"`
+	ID           string                     `json:"id"`
+	AccountID    string                     `json:"account_id"`
+	Kind         string                     `json:"kind"`
+	Kyc          bool                       `json:"kyc"`
+	Subject      *AccountRequirementSubject `json:"subject,omitempty"`
+	Asks         []string                   `json:"asks"`
+	Effects      []AccountRequirementEffect `json:"effects"`
+	Notice       bool                       `json:"notice"`
+	Note         *string                    `json:"note,omitempty"`
+	Status       string                     `json:"status"`
+	DecisionNote *string                    `json:"decision_note,omitempty"`
+	NextEffectAt *string                    `json:"next_effect_at,omitempty"`
+	SubmittedAt  *string                    `json:"submitted_at,omitempty"`
+	DecidedAt    *string                    `json:"decided_at,omitempty"`
+	CreatedAt    string                     `json:"created_at"`
+	UpdatedAt    string                     `json:"updated_at"`
+	// This caller may upload documents and submit now: the requirement waits for the merchant and the caller may update the account.
+	CanSubmit bool                                       `json:"can_submit"`
+	Documents []AccountRequirementRetrieveResultDocument `json:"documents"`
+}
+
+// AccountRequirementRetrieveResultDocument is `AccountRequirementRetrieveResultDocument`.
+type AccountRequirementRetrieveResultDocument struct {
+	ID          string `json:"id"`
+	Ask         string `json:"ask"`
+	Name        string `json:"name"`
+	ContentType string `json:"content_type"`
+	SizeBytes   int64  `json:"size_bytes"`
+	CreatedAt   string `json:"created_at"`
+}
+
+// AccountRequirementListResult is `AccountRequirementListResult`.
+type AccountRequirementListResult struct {
+	Object       string                     `json:"object"`
+	ID           string                     `json:"id"`
+	AccountID    string                     `json:"account_id"`
+	Kind         string                     `json:"kind"`
+	Kyc          bool                       `json:"kyc"`
+	Subject      *AccountRequirementSubject `json:"subject,omitempty"`
+	Asks         []string                   `json:"asks"`
+	Effects      []AccountRequirementEffect `json:"effects"`
+	Notice       bool                       `json:"notice"`
+	Note         *string                    `json:"note,omitempty"`
+	Status       string                     `json:"status"`
+	DecisionNote *string                    `json:"decision_note,omitempty"`
+	NextEffectAt *string                    `json:"next_effect_at,omitempty"`
+	SubmittedAt  *string                    `json:"submitted_at,omitempty"`
+	DecidedAt    *string                    `json:"decided_at,omitempty"`
+	CreatedAt    string                     `json:"created_at"`
+	UpdatedAt    string                     `json:"updated_at"`
+	// This caller may upload documents and submit now: the requirement waits for the merchant and the caller may update the account.
+	CanSubmit bool `json:"can_submit"`
 }

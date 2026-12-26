@@ -120,7 +120,7 @@ func (s *CustomersService) updateRequest(customerID string, params *UpdateCustom
 	return &request{method: "PATCH", path: path, body: params, hasBody: true, noRetry: true}, nil
 }
 
-// Update: Partial update of profile, contact, address fields, and metadata.
+// Update: Partial update of profile, contact and metadata. A field left out keeps its value; `null` clears `name`, `phone` or `country`. Addresses have their own routes under `/v1/customers/{id}/addresses`.
 //
 // `PATCH /v1/customers/{id}`
 func (s *CustomersService) Update(ctx context.Context, customerID string, params *UpdateCustomerParams, opts ...Option) (*Customer, error) {
@@ -510,7 +510,7 @@ func (v PendingInvoiceItemInvoiceResultLineType) known() bool {
 // RetrieveCustomerParams is `RetrieveCustomerParams`.
 type RetrieveCustomerParams struct {
 	// `true` adds `stats` to the customer.
-	IncludeStats *string `json:"-"`
+	IncludeStats *bool `json:"-"`
 }
 
 func (p *RetrieveCustomerParams) query() url.Values {
@@ -602,11 +602,11 @@ type ListCustomersParams struct {
 	// Comma separated ISO 3166-1 alpha-2 codes, e.g. `TR,DE`.
 	Country *string `json:"-"`
 	// `true` only guest customers, `false` only registered ones.
-	Guest *string `json:"-"`
+	Guest *BooleanText `json:"-"`
 	// `true` only customers with a live subscription (`ACTIVE`, `TRIALING`, `PAST_DUE`), `false` only those without.
-	HasActiveSubscription *string `json:"-"`
+	HasActiveSubscription *BooleanText `json:"-"`
 	// `true` adds `stats` to every customer.
-	IncludeStats *string `json:"-"`
+	IncludeStats *bool `json:"-"`
 	// ISO-8601 instant, included.
 	CreatedFrom *string `json:"-"`
 	// ISO-8601 instant, included.
@@ -642,7 +642,7 @@ func (p *ListCustomersParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListCustomersParams) validate() []string {
+func (p ListCustomersParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {
@@ -689,6 +689,16 @@ func (p *ListCustomersParams) validate() []string {
 			issues = append(issues, "phone_op must be one of: contains, equals, not_equals, starts_with")
 		}
 	}
+	if p.Guest != nil {
+		if !(*p.Guest).known() {
+			issues = append(issues, "guest must be one of: true, false")
+		}
+	}
+	if p.HasActiveSubscription != nil {
+		if !(*p.HasActiveSubscription).known() {
+			issues = append(issues, "has_active_subscription must be one of: true, false")
+		}
+	}
 	if p.Search != nil {
 		if utf8.RuneCountInString((*p.Search)) > 200 {
 			issues = append(issues, "search must have at most 200 characters")
@@ -721,6 +731,15 @@ type CreateCustomerParamsAddress struct {
 	Zip       Nullable[string] `json:"zip,omitzero"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CreateCustomerParamsAddress) validate() []string {
+	var issues []string
+	if !p.Type.known() {
+		issues = append(issues, "type must be one of: BILLING, SHIPPING, BOTH")
+	}
+	return issues
+}
+
 // CreateCustomerParams is `CreateCustomerParams`.
 type CreateCustomerParams struct {
 	// Account to attach the customer to.
@@ -743,10 +762,10 @@ func (p *CreateCustomerParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateCustomerParams) validate() []string {
+func (p CreateCustomerParams) validate() []string {
 	var issues []string
 	if p.Email.Valid {
-		if !regexp.MustCompile("^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$").MatchString(p.Email.Value) {
+		if !regexp.MustCompile("^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+\\-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$").MatchString(p.Email.Value) {
 			issues = append(issues, "email must match ^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$")
 		}
 	}
@@ -755,27 +774,28 @@ func (p *CreateCustomerParams) validate() []string {
 			issues = append(issues, "external_reference must have at least 1 characters")
 		}
 	}
+	if p.Addresses != nil {
+		for _, item := range p.Addresses {
+			issues = append(issues, nestedIssues("addresses items", item)...)
+		}
+	}
 	return issues
 }
 
 // UpdateCustomerParams is `UpdateCustomerParams`.
 type UpdateCustomerParams struct {
-	Name     *string  `json:"name,omitempty"`
-	Email    *string  `json:"email,omitempty"`
-	Phone    *string  `json:"phone,omitempty"`
-	Address  *string  `json:"address,omitempty"`
-	City     *string  `json:"city,omitempty"`
-	State    *string  `json:"state,omitempty"`
-	Zip      *string  `json:"zip,omitempty"`
-	Country  *string  `json:"country,omitempty"`
-	Metadata Metadata `json:"metadata,omitzero"`
+	Name     Nullable[string] `json:"name,omitzero"`
+	Email    *string          `json:"email,omitempty"`
+	Phone    Nullable[string] `json:"phone,omitzero"`
+	Country  Nullable[string] `json:"country,omitzero"`
+	Metadata Metadata         `json:"metadata,omitzero"`
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdateCustomerParams) validate() []string {
+func (p UpdateCustomerParams) validate() []string {
 	var issues []string
 	if p.Email != nil {
-		if !regexp.MustCompile("^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$").MatchString((*p.Email)) {
+		if !regexp.MustCompile("^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+\\-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$").MatchString((*p.Email)) {
 			issues = append(issues, "email must match ^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$")
 		}
 	}
@@ -796,7 +816,7 @@ type CreateCustomerAddressParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateCustomerAddressParams) validate() []string {
+func (p CreateCustomerAddressParams) validate() []string {
 	var issues []string
 	if !p.Type.known() {
 		issues = append(issues, "type must be one of: BILLING, SHIPPING, BOTH")
@@ -833,7 +853,7 @@ func (p *ListPendingInvoiceItemsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListPendingInvoiceItemsParams) validate() []string {
+func (p ListPendingInvoiceItemsParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -886,16 +906,18 @@ type AddPendingInvoiceItemParams struct {
 	Key            string           `json:"key"`
 	GroupKey       string           `json:"group_key"`
 	Description    string           `json:"description"`
-	Amount         any              `json:"amount"`
-	Currency       Currency         `json:"currency"`
-	OccurredAt     *string          `json:"occurred_at,omitempty"`
-	SourceType     Nullable[string] `json:"source_type,omitzero"`
-	SourceID       Nullable[string] `json:"source_id,omitzero"`
-	Metadata       Metadata         `json:"metadata,omitzero"`
+	// Minor units.
+	Amount   int64    `json:"amount"`
+	Currency Currency `json:"currency"`
+	// ISO-8601 instant.
+	OccurredAt *string          `json:"occurred_at,omitempty"`
+	SourceType Nullable[string] `json:"source_type,omitzero"`
+	SourceID   Nullable[string] `json:"source_id,omitzero"`
+	Metadata   Metadata         `json:"metadata,omitzero"`
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *AddPendingInvoiceItemParams) validate() []string {
+func (p AddPendingInvoiceItemParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.Key) < 1 {
 		issues = append(issues, "key must have at least 1 characters")
@@ -943,7 +965,7 @@ type InvoicePendingInvoiceItemParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *InvoicePendingInvoiceItemParams) validate() []string {
+func (p InvoicePendingInvoiceItemParams) validate() []string {
 	var issues []string
 	if !p.Currency.known() {
 		issues = append(issues, "currency must be one of: USD, TRY, EUR, GBP, JPY, CHF, SEK, NOK, DKK, PLN, CAD, MXN, BRL, RUB")

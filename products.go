@@ -7,6 +7,7 @@ import (
 	"context"
 	"iter"
 	"net/url"
+	"unicode/utf8"
 )
 
 // ProductsService is the `products` API.
@@ -547,7 +548,7 @@ func (p *ListProductsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListProductsParams) validate() []string {
+func (p ListProductsParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -617,6 +618,75 @@ type CreateProductParamsDefaultPriceData struct {
 	Metadata Metadata `json:"metadata,omitzero"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CreateProductParamsDefaultPriceData) validate() []string {
+	var issues []string
+	if p.Status != nil {
+		if !(*p.Status).known() {
+			issues = append(issues, "status must be one of: active, inactive")
+		}
+	}
+	if !p.Type.known() {
+		issues = append(issues, "type must be one of: recurring, one_time")
+	}
+	if p.Interval.Valid {
+		if !p.Interval.Value.known() {
+			issues = append(issues, "interval must be one of: day, week, month, year")
+		}
+	}
+	if p.IntervalCount != nil {
+		if (*p.IntervalCount) < -9007199254740991 {
+			issues = append(issues, "interval_count must be at least -9007199254740991")
+		}
+		if (*p.IntervalCount) > 9007199254740991 {
+			issues = append(issues, "interval_count must be at most 9007199254740991")
+		}
+	}
+	if p.DefaultCurrency != nil {
+		if !(*p.DefaultCurrency).known() {
+			issues = append(issues, "default_currency must be one of: USD, TRY, EUR, GBP, JPY, CHF, SEK, NOK, DKK, PLN, CAD, MXN, BRL, RUB")
+		}
+	}
+	if len(p.Currencies) < 1 {
+		issues = append(issues, "currencies must have at least 1 items")
+	}
+	for _, item := range p.Currencies {
+		issues = append(issues, nestedIssues("currencies items", item)...)
+	}
+	if p.BillingScheme != nil {
+		if !(*p.BillingScheme).known() {
+			issues = append(issues, "billing_scheme must be one of: per_unit, tiered")
+		}
+	}
+	if p.UsageType != nil {
+		if !(*p.UsageType).known() {
+			issues = append(issues, "usage_type must be one of: licensed, metered")
+		}
+	}
+	if p.MeterID.Valid {
+		if utf8.RuneCountInString(p.MeterID.Value) < 1 {
+			issues = append(issues, "meter_id must have at least 1 characters")
+		}
+	}
+	if p.TiersMode.Valid {
+		if !p.TiersMode.Value.known() {
+			issues = append(issues, "tiers_mode must be one of: graduated, volume")
+		}
+	}
+	if p.TransformQuantity.Valid {
+		issues = append(issues, nestedIssues("transform_quantity", p.TransformQuantity.Value)...)
+	}
+	if p.TrialPeriodDays.Valid {
+		if p.TrialPeriodDays.Value < -9007199254740991 {
+			issues = append(issues, "trial_period_days must be at least -9007199254740991")
+		}
+		if p.TrialPeriodDays.Value > 9007199254740991 {
+			issues = append(issues, "trial_period_days must be at most 9007199254740991")
+		}
+	}
+	return issues
+}
+
 // CreateProductParamsDefaultPriceDataCurrency is `CreateProductParamsDefaultPriceDataCurrency`.
 type CreateProductParamsDefaultPriceDataCurrency struct {
 	Currency Currency `json:"currency"`
@@ -629,11 +699,71 @@ type CreateProductParamsDefaultPriceDataCurrency struct {
 	CustomUnitAmount Nullable[CreateProductParamsDefaultPriceDataCurrencyCustomUnitAmount] `json:"custom_unit_amount,omitzero"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CreateProductParamsDefaultPriceDataCurrency) validate() []string {
+	var issues []string
+	if !p.Currency.known() {
+		issues = append(issues, "currency must be one of: USD, TRY, EUR, GBP, JPY, CHF, SEK, NOK, DKK, PLN, CAD, MXN, BRL, RUB")
+	}
+	if p.Amount != nil {
+		if (*p.Amount) < -9007199254740991 {
+			issues = append(issues, "amount must be at least -9007199254740991")
+		}
+		if (*p.Amount) > 9007199254740991 {
+			issues = append(issues, "amount must be at most 9007199254740991")
+		}
+	}
+	if p.TaxBehavior != nil {
+		if !(*p.TaxBehavior).known() {
+			issues = append(issues, "tax_behavior must be one of: include, exclude, unspecified")
+		}
+	}
+	if p.Tiers.Valid {
+		for _, item := range p.Tiers.Value {
+			issues = append(issues, nestedIssues("tiers items", item)...)
+		}
+	}
+	if p.CustomUnitAmount.Valid {
+		issues = append(issues, nestedIssues("custom_unit_amount", p.CustomUnitAmount.Value)...)
+	}
+	return issues
+}
+
 // CreateProductParamsDefaultPriceDataCurrencyTier is `CreateProductParamsDefaultPriceDataCurrencyTier`.
 type CreateProductParamsDefaultPriceDataCurrencyTier struct {
 	UpTo       *int64          `json:"up_to"`
 	UnitAmount Nullable[int64] `json:"unit_amount,omitzero"`
 	FlatAmount Nullable[int64] `json:"flat_amount,omitzero"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CreateProductParamsDefaultPriceDataCurrencyTier) validate() []string {
+	var issues []string
+	if p.UpTo != nil {
+		if (*p.UpTo) < -9007199254740991 {
+			issues = append(issues, "up_to must be at least -9007199254740991")
+		}
+		if (*p.UpTo) > 9007199254740991 {
+			issues = append(issues, "up_to must be at most 9007199254740991")
+		}
+	}
+	if p.UnitAmount.Valid {
+		if p.UnitAmount.Value < -9007199254740991 {
+			issues = append(issues, "unit_amount must be at least -9007199254740991")
+		}
+		if p.UnitAmount.Value > 9007199254740991 {
+			issues = append(issues, "unit_amount must be at most 9007199254740991")
+		}
+	}
+	if p.FlatAmount.Valid {
+		if p.FlatAmount.Value < -9007199254740991 {
+			issues = append(issues, "flat_amount must be at least -9007199254740991")
+		}
+		if p.FlatAmount.Value > 9007199254740991 {
+			issues = append(issues, "flat_amount must be at most 9007199254740991")
+		}
+	}
+	return issues
 }
 
 // Let the payer choose the amount (one-time prices only). Set for every currency or none.
@@ -643,10 +773,55 @@ type CreateProductParamsDefaultPriceDataCurrencyCustomUnitAmount struct {
 	Preset  Nullable[int64] `json:"preset,omitzero"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CreateProductParamsDefaultPriceDataCurrencyCustomUnitAmount) validate() []string {
+	var issues []string
+	if p.Minimum.Valid {
+		if p.Minimum.Value < -9007199254740991 {
+			issues = append(issues, "minimum must be at least -9007199254740991")
+		}
+		if p.Minimum.Value > 9007199254740991 {
+			issues = append(issues, "minimum must be at most 9007199254740991")
+		}
+	}
+	if p.Maximum.Valid {
+		if p.Maximum.Value < -9007199254740991 {
+			issues = append(issues, "maximum must be at least -9007199254740991")
+		}
+		if p.Maximum.Value > 9007199254740991 {
+			issues = append(issues, "maximum must be at most 9007199254740991")
+		}
+	}
+	if p.Preset.Valid {
+		if p.Preset.Value < -9007199254740991 {
+			issues = append(issues, "preset must be at least -9007199254740991")
+		}
+		if p.Preset.Value > 9007199254740991 {
+			issues = append(issues, "preset must be at most 9007199254740991")
+		}
+	}
+	return issues
+}
+
 // CreateProductParamsDefaultPriceDataTransformQuantity is `CreateProductParamsDefaultPriceDataTransformQuantity`.
 type CreateProductParamsDefaultPriceDataTransformQuantity struct {
 	DivideBy int64                                     `json:"divide_by"`
 	Round    ProductDefaultPriceTransformQuantityRound `json:"round"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CreateProductParamsDefaultPriceDataTransformQuantity) validate() []string {
+	var issues []string
+	if p.DivideBy < -9007199254740991 {
+		issues = append(issues, "divide_by must be at least -9007199254740991")
+	}
+	if p.DivideBy > 9007199254740991 {
+		issues = append(issues, "divide_by must be at most 9007199254740991")
+	}
+	if !p.Round.known() {
+		issues = append(issues, "round must be one of: up, down")
+	}
+	return issues
 }
 
 // CreateProductParams is `CreateProductParams`.
@@ -684,7 +859,7 @@ type CreateProductParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateProductParams) validate() []string {
+func (p CreateProductParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -703,6 +878,9 @@ func (p *CreateProductParams) validate() []string {
 		if (*p.EntitlementPriority) > 9007199254740991 {
 			issues = append(issues, "entitlement_priority must be at most 9007199254740991")
 		}
+	}
+	if p.DefaultPriceData.Valid {
+		issues = append(issues, nestedIssues("default_price_data", p.DefaultPriceData.Value)...)
 	}
 	return issues
 }
@@ -737,7 +915,7 @@ type UpdateProductParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdateProductParams) validate() []string {
+func (p UpdateProductParams) validate() []string {
 	var issues []string
 	if p.EntitlementPriority != nil {
 		if (*p.EntitlementPriority) < -9007199254740991 {
@@ -770,7 +948,7 @@ type UpdateProductStatusParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdateProductStatusParams) validate() []string {
+func (p UpdateProductStatusParams) validate() []string {
 	var issues []string
 	if !p.Status.known() {
 		issues = append(issues, "status must be one of: active, inactive, archived")

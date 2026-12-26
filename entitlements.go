@@ -596,7 +596,7 @@ func (p *ListEntitlementGrantsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListEntitlementGrantsParams) validate() []string {
+func (p ListEntitlementGrantsParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {
@@ -683,6 +683,23 @@ type CreateEntitlementGrantParamsValueMetered struct {
 	PerUnit        *bool                                       `json:"per_unit,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p CreateEntitlementGrantParamsValueMetered) validate() []string {
+	var issues []string
+	if !p.Period.known() {
+		issues = append(issues, "period must be one of: day, week, month")
+	}
+	if !p.OnExceed.known() {
+		issues = append(issues, "on_exceed must be one of: block, bill, notify")
+	}
+	if p.OveragePriceID != nil {
+		if utf8.RuneCountInString((*p.OveragePriceID)) < 1 {
+			issues = append(issues, "overage_price_id must have at least 1 characters")
+		}
+	}
+	return issues
+}
+
 // MarshalJSON adds the `type` tag.
 func (p CreateEntitlementGrantParamsValueMetered) MarshalJSON() ([]byte, error) {
 	type plain CreateEntitlementGrantParamsValueMetered
@@ -697,6 +714,29 @@ type CreateEntitlementGrantParamsValueRate struct {
 	Limit  int64                                  `json:"limit"`
 	Window ResolvedEntitlementEffectiveRateWindow `json:"window"`
 	Burst  *int64                                 `json:"burst,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CreateEntitlementGrantParamsValueRate) validate() []string {
+	var issues []string
+	if p.Limit <= 0 {
+		issues = append(issues, "limit must be greater than 0")
+	}
+	if p.Limit > 9007199254740991 {
+		issues = append(issues, "limit must be at most 9007199254740991")
+	}
+	if !p.Window.known() {
+		issues = append(issues, "window must be one of: second, minute, hour, day")
+	}
+	if p.Burst != nil {
+		if (*p.Burst) < 0 {
+			issues = append(issues, "burst must be at least 0")
+		}
+		if (*p.Burst) > 9007199254740991 {
+			issues = append(issues, "burst must be at most 9007199254740991")
+		}
+	}
+	return issues
 }
 
 // MarshalJSON adds the `type` tag.
@@ -716,6 +756,28 @@ type CreateEntitlementGrantParamsValueCredit struct {
 	Rollover         *CreateEntitlementGrantParamsValueCreditRollover `json:"rollover,omitempty"`
 	ExpiresAfterDays *int64                                           `json:"expires_after_days,omitempty"`
 	PerUnit          *bool                                            `json:"per_unit,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CreateEntitlementGrantParamsValueCredit) validate() []string {
+	var issues []string
+	if !p.Grant.known() {
+		issues = append(issues, "grant must be one of: once, per_period")
+	}
+	if p.Period != nil {
+		if !(*p.Period).known() {
+			issues = append(issues, "period must be one of: day, week, month")
+		}
+	}
+	if p.ExpiresAfterDays != nil {
+		if (*p.ExpiresAfterDays) <= 0 {
+			issues = append(issues, "expires_after_days must be greater than 0")
+		}
+		if (*p.ExpiresAfterDays) > 9007199254740991 {
+			issues = append(issues, "expires_after_days must be at most 9007199254740991")
+		}
+	}
+	return issues
 }
 
 // MarshalJSON adds the `type` tag.
@@ -740,8 +802,10 @@ type CreateEntitlementGrantParams struct {
 	Value     CreateEntitlementGrantParamsValue `json:"value"`
 	Mode      *EntitlementGrantMode             `json:"mode,omitempty"`
 	Reason    Nullable[string]                  `json:"reason,omitzero"`
-	StartsAt  Nullable[string]                  `json:"starts_at,omitzero"`
-	ExpiresAt Nullable[string]                  `json:"expires_at,omitzero"`
+	// ISO-8601 instant.
+	StartsAt Nullable[string] `json:"starts_at,omitzero"`
+	// ISO-8601 instant.
+	ExpiresAt Nullable[string] `json:"expires_at,omitzero"`
 }
 
 func (p *CreateEntitlementGrantParams) query() url.Values {
@@ -751,11 +815,12 @@ func (p *CreateEntitlementGrantParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateEntitlementGrantParams) validate() []string {
+func (p CreateEntitlementGrantParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.FeatureID) < 1 {
 		issues = append(issues, "feature_id must have at least 1 characters")
 	}
+	issues = append(issues, nestedIssues("value", p.Value)...)
 	if p.Mode != nil {
 		if !(*p.Mode).known() {
 			issues = append(issues, "mode must be one of: add, replace")
@@ -798,7 +863,7 @@ func (p *ListCreditLedgerParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListCreditLedgerParams) validate() []string {
+func (p ListCreditLedgerParams) validate() []string {
 	var issues []string
 	if p.Feature != nil {
 		if utf8.RuneCountInString((*p.Feature)) < 1 {
@@ -854,7 +919,7 @@ func (p *AdjustCreditLedgerParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *AdjustCreditLedgerParams) validate() []string {
+func (p AdjustCreditLedgerParams) validate() []string {
 	var issues []string
 	if utf8.RuneCountInString(p.Feature) < 1 {
 		issues = append(issues, "feature must have at least 1 characters")
@@ -868,7 +933,7 @@ func (p *AdjustCreditLedgerParams) validate() []string {
 	if utf8.RuneCountInString(p.Reason) > 500 {
 		issues = append(issues, "reason must have at most 500 characters")
 	}
-	if !regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$").MatchString(p.IdempotencyKey) {
+	if !regexp.MustCompile("^[A-Za-z0-9_\\-]{1,64}$").MatchString(p.IdempotencyKey) {
 		issues = append(issues, "idempotency_key must match ^[A-Za-z0-9_-]{1,64}$")
 	}
 	return issues
@@ -910,7 +975,7 @@ func (p *EntitlementCheckParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *EntitlementCheckParams) validate() []string {
+func (p EntitlementCheckParams) validate() []string {
 	var issues []string
 	if p.CustomerID.Valid {
 		if utf8.RuneCountInString(p.CustomerID.Value) < 1 {

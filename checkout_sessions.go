@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"iter"
 	"net/url"
+	"regexp"
 	"unicode/utf8"
 )
 
@@ -210,6 +211,9 @@ func (s *PublicCheckoutSessionsService) UpdateAmount(ctx context.Context, token 
 func (s *PublicCheckoutSessionsService) prepareRequest(token string, params *PrepareCheckoutParams) (*request, error) {
 	if params == nil {
 		params = &PrepareCheckoutParams{}
+	}
+	if issues := params.validate(); len(issues) > 0 {
+		return nil, &ValidationError{Label: "checkout_sessions.prepare params", Issues: issues}
 	}
 	path, err := pathFor("/v1/checkout-sessions/token/{}/prepare", []string{"token"}, token)
 	if err != nil {
@@ -1096,7 +1100,7 @@ func (p *ListCheckoutSessionsParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *ListCheckoutSessionsParams) validate() []string {
+func (p ListCheckoutSessionsParams) validate() []string {
 	var issues []string
 	if p.Page != nil {
 		if (*p.Page) <= 0 {
@@ -1115,6 +1119,20 @@ func (p *ListCheckoutSessionsParams) validate() []string {
 type CreateCheckoutSessionParamsLineItem struct {
 	PriceID  string `json:"price_id"`
 	Quantity *int64 `json:"quantity,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p CreateCheckoutSessionParamsLineItem) validate() []string {
+	var issues []string
+	if p.Quantity != nil {
+		if (*p.Quantity) < 1 {
+			issues = append(issues, "quantity must be at least 1")
+		}
+		if (*p.Quantity) > 9007199254740991 {
+			issues = append(issues, "quantity must be at most 9007199254740991")
+		}
+	}
+	return issues
 }
 
 // CreateCheckoutSessionParams is `CreateCheckoutSessionParams`.
@@ -1153,7 +1171,7 @@ func (p *CreateCheckoutSessionParams) query() url.Values {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *CreateCheckoutSessionParams) validate() []string {
+func (p CreateCheckoutSessionParams) validate() []string {
 	var issues []string
 	if p.Amount != nil {
 		if (*p.Amount) <= 0 {
@@ -1166,6 +1184,9 @@ func (p *CreateCheckoutSessionParams) validate() []string {
 	if p.LineItems != nil {
 		if len(p.LineItems) < 1 {
 			issues = append(issues, "line_items must have at least 1 items")
+		}
+		for _, item := range p.LineItems {
+			issues = append(issues, nestedIssues("line_items items", item)...)
 		}
 	}
 	if p.WalletIds != nil {
@@ -1191,7 +1212,7 @@ type UpdateCheckoutSessionParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UpdateCheckoutSessionParams) validate() []string {
+func (p UpdateCheckoutSessionParams) validate() []string {
 	var issues []string
 	if p.Status != nil {
 		if !(*p.Status).known() {
@@ -1217,7 +1238,7 @@ func (p *SearchCheckoutSessionsParams) query() url.Values {
 // UpdateCheckoutAmountParams is `UpdateCheckoutAmountParams`.
 type UpdateCheckoutAmountParams struct {
 	// Required when amount_mode is CUSTOMER_INPUT. Must be within min/max bounds.
-	Amount any `json:"amount"`
+	Amount int64 `json:"amount"`
 }
 
 // PrepareCheckoutParamsPayer is `PrepareCheckoutParamsPayer`.
@@ -1237,9 +1258,39 @@ type PrepareCheckoutParamsPayer struct {
 	TermsAccepted *bool `json:"terms_accepted,omitempty"`
 }
 
+// validate checks the documented rules before a request is sent.
+func (p PrepareCheckoutParamsPayer) validate() []string {
+	var issues []string
+	if p.Email != nil {
+		if !regexp.MustCompile("^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+\\-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$").MatchString((*p.Email)) {
+			issues = append(issues, "email must match ^(?:[A-Za-z0-9_'+\\-]+\\.)*[A-Za-z0-9_'+\\-]*[A-Za-z0-9_+-]@(?:[A-Za-z0-9][A-Za-z0-9\\-]*\\.)+[A-Za-z]{2,}$")
+		}
+	}
+	if p.TaxID != nil {
+		if utf8.RuneCountInString((*p.TaxID)) > 64 {
+			issues = append(issues, "tax_id must have at most 64 characters")
+		}
+	}
+	if p.Company != nil {
+		if utf8.RuneCountInString((*p.Company)) > 120 {
+			issues = append(issues, "company must have at most 120 characters")
+		}
+	}
+	return issues
+}
+
 // PrepareCheckoutParams is `PrepareCheckoutParams`.
 type PrepareCheckoutParams struct {
 	Payer *PrepareCheckoutParamsPayer `json:"payer,omitempty"`
+}
+
+// validate checks the documented rules before a request is sent.
+func (p PrepareCheckoutParams) validate() []string {
+	var issues []string
+	if p.Payer != nil {
+		issues = append(issues, nestedIssues("payer", (*p.Payer))...)
+	}
+	return issues
 }
 
 // PreparedCheckout is `PreparedCheckout`.
@@ -1257,7 +1308,7 @@ type UseCheckoutWalletParams struct {
 }
 
 // validate checks the documented rules before a request is sent.
-func (p *UseCheckoutWalletParams) validate() []string {
+func (p UseCheckoutWalletParams) validate() []string {
 	var issues []string
 	if p.WalletID != nil {
 		if utf8.RuneCountInString((*p.WalletID)) < 1 {
