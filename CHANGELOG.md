@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0-rc.5](https://github.com/hsrcpay/go-sdk/compare/v1.0.0-rc.4...v1.0.0-rc.5) (2026-12-28)
+
+
+### ⚠ BREAKING CHANGES
+
+* the actor type of a connector is CONNECTOR ([#12](https://github.com/hsrcpay/go-sdk/issues/12))
+
+### Features
+
+* the actor type of a connector is CONNECTOR ([#12](https://github.com/hsrcpay/go-sdk/issues/12)) ([fcd892c](https://github.com/hsrcpay/go-sdk/commit/fcd892cbf2a0eb610f0f2473dac82e16c8439435))
+
 ## [1.0.0-rc.4](https://github.com/hsrcpay/go-sdk/compare/v1.0.0-rc.3...v1.0.0-rc.4) (2026-12-26)
 
 
