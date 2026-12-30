@@ -82,7 +82,7 @@ A key that contains `_test_` works in the sandbox; there is no separate environm
 
 ```go
 client, err := hsrcpay.NewClient("sk_test_...",
-	hsrcpay.WithTimeout(20*time.Second),  // per attempt, default 30s
+	hsrcpay.WithTimeout(20*time.Second),  // per attempt, default 30s (130s for confirm, capture, refund)
 	hsrcpay.WithMaxRetries(3),            // default 2
 	hsrcpay.WithHTTPClient(myHTTPClient), // proxies, tracing transports
 )
@@ -160,6 +160,7 @@ Attach a wallet only for a customer you have signed in: whoever holds the checko
 | `*hsrcpay.Error` | The API answered with a non-2xx status: `StatusCode`, `Message`, `Code`, `Param`, `Details`, `RequestID`, `RetryAfter`, `Body`. |
 | `*hsrcpay.ValidationError` | The arguments break the API contract; nothing was sent. `Issues` lists each broken rule. |
 | `*hsrcpay.TimeoutError` | One attempt ran longer than its timeout. |
+| `*hsrcpay.OutcomeUnknownError` | An earlier attempt with the same idempotency key is still running after the last retry. |
 | `*hsrcpay.ConnectionError` | DNS, socket, TLS, or a reply that is not JSON. |
 | `context.Canceled`, `context.DeadlineExceeded` | Your context ended. |
 
@@ -193,6 +194,10 @@ client.Payments.Confirm(ctx, id, params,
 	hsrcpay.WithMaxRetries(5),
 )
 ```
+
+A `409` with `idempotency_key_in_use` means that an earlier attempt is still running, so the SDK repeats the call with the
+same key. `OutcomeUnknownError`, `TimeoutError` and `ConnectionError` carry the key in `IdempotencyKey`. The API may have
+applied such a call. Repeat it with that key; a new key can charge twice.
 
 Pass your own key when your program itself may repeat the operation, for example after a restart.
 
