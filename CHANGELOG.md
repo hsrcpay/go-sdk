@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.0-rc.6](https://github.com/hsrcpay/go-sdk/compare/v1.0.0-rc.5...v1.0.0-rc.6) (2026-12-30)
+
+
+### Features
+
+* unknown outcomes, longer payment timeouts and the current API ([#15](https://github.com/hsrcpay/go-sdk/issues/15)) ([c991ee2](https://github.com/hsrcpay/go-sdk/commit/c991ee2d9eb7c56e8944b50f085a8f2d6b91ddd1))
+
 ## [1.0.0-rc.5](https://github.com/hsrcpay/go-sdk/compare/v1.0.0-rc.4...v1.0.0-rc.5) (2026-12-28)
 
 
